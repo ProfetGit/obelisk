@@ -1,0 +1,133 @@
+import QtQuick
+import Quickshell
+import qs.theme
+import qs.services
+import qs.components
+import qs.updater
+
+// Status icons (only when something is worth noticing), volume, clock, control center.
+Island {
+    id: root
+    property bool withControls: true
+    padding: 4
+    spacing: 2
+
+    SystemClock { id: clock; precision: Config.settings.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes }
+
+    component Status: IconButton {
+        anchors.verticalCenter: parent.verticalCenter
+        iconSize: 15
+        size: 26
+        opacity: visible ? 1 : 0
+        onClicked: Ui.toggleAt("control", root)
+    }
+
+    UpdatesStatus { island: root; visible: root.withControls && wanted }
+    Status {
+        visible: root.withControls && Audio.recorders.length > 0
+        icon: "mic"
+        color: Theme.color.danger
+        tooltip: "Microphone in use: " + Audio.recorders.map(n => Audio.streamLabel(n)).join(", ")
+    }
+    Status {
+        visible: root.withControls && Sys.headsetBattery >= 0 && Sys.headsetBattery <= 20
+        icon: "headset"
+        color: Theme.color.danger
+        tooltip: (Sys.headsetName || "Headset") + " battery low: " + Sys.headsetBattery + "%"
+    }
+    Status {
+        visible: root.withControls && Sys.dnd
+        icon: "bellOff"
+        color: Theme.color.textDim
+        tooltip: Sys.dndUntil ? "Do not disturb until " + Qt.formatTime(new Date(Sys.dndUntil), "HH:mm") : "Do not disturb is on"
+    }
+    Status {
+        visible: root.withControls && Sys.keepAwake
+        icon: "coffee"
+        color: Theme.color.textDim
+        tooltip: "Keep awake is on: the screen won't turn off"
+    }
+    Status {
+        visible: root.withControls && Sys.wifiDevice === null && !(Sys.wiredDevice?.connected ?? true)
+        icon: "ethernet"
+        color: Theme.color.danger
+        tooltip: "No network connection"
+    }
+
+    // Volume: scroll to change, middle-click to mute, click for sound settings.
+    IconButton {
+        visible: root.withControls
+        anchors.verticalCenter: parent.verticalCenter
+        iconSize: 16
+        icon: Audio.muted || Audio.volume === 0 ? "volMute" : Audio.volume < 0.4 ? "volLow" : "volHigh"
+        color: Audio.muted ? Theme.color.textFaint : Theme.color.text
+        tooltip: Audio.muted ? "Sound muted" : "Volume " + Math.round(Audio.volume * 100) + "%  ·  " + Audio.label(Audio.sink)
+        onClicked: m => { if (m.button === Qt.MiddleButton) Audio.toggleMute(); else Ui.toggleAt("control", root); }
+        onWheeled: dir => Audio.step(dir, false)
+    }
+
+    // Time and date: click for the calendar.
+    Item {
+        id: timeBox
+        anchors.verticalCenter: parent.verticalCenter
+        implicitWidth: timeRow.implicitWidth
+        implicitHeight: 26
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radius.sm
+            color: Theme.color.hover
+            opacity: timeMouse.containsMouse || Ui.open === "calendar" ? 1 : 0
+            Behavior on opacity { HoverAnim { entering: timeMouse.containsMouse || Ui.open === "calendar" } }
+        }
+        Row {
+            id: timeRow
+            anchors.verticalCenter: parent.verticalCenter
+            leftPadding: 8
+            rightPadding: 8
+            spacing: 8
+            StyledText {
+                text: Qt.formatDateTime(clock.date, (Config.settings.clock24h ? "HH:mm" : "h:mm") + (Config.settings.clockSeconds ? ":ss" : "") + (Config.settings.clock24h ? "" : " AP"))
+                font.weight: Font.DemiBold
+                font.features: { "tnum": 1 }
+            }
+            StyledText {
+                visible: Config.settings.clockDate
+                text: Qt.formatDateTime(clock.date, "ddd d MMM")
+                color: Theme.color.textDim
+            }
+        }
+        MouseArea {
+            id: timeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Ui.toggleAt("calendar", root)
+        }
+    }
+
+    IconButton {
+        visible: root.withControls
+        anchors.verticalCenter: parent.verticalCenter
+        icon: "sliders"
+        iconSize: 15
+        tooltip: Notifs.unread > 0 ? Notifs.unread + " new notification" + (Notifs.unread > 1 ? "s" : "") : "Control center"
+        active: Ui.open === "control"
+        onClicked: Ui.toggleAt("control", root)
+
+        // Unread notifications dot.
+        Rectangle {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 3
+            width: 7
+            height: 7
+            radius: 3.5
+            color: Theme.color.accent
+            border.width: 1.5
+            border.color: Theme.color.surface
+            scale: Notifs.unread > 0 ? 1 : 0
+            Behavior on scale { Anim {} }
+        }
+    }
+}

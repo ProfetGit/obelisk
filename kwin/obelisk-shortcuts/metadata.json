@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Id": "obelisk-shortcuts",
+        "Name": "Obelisk shortcuts",
+        "Description": "Global shortcuts for the Obelisk shell",
+        "Authors": [{ "Name": "emppu" }],
+        "License": "MIT",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}

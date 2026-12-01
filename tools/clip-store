@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Run by `wl-paste --watch` on every copy: store it in cliphist the right way.
+
+- text (text/plain offered): stored as text
+- otherwise a picture (any image/*): stored as PNG, because cliphist only recognises
+  PNG/JPEG/GIF/BMP and files anything else (WebP, AVIF, ...) as garbled text
+- password-manager copies (CLIPBOARD_STATE=sensitive) are skipped, a cleared clipboard too
+"""
+import os
+import subprocess
+import sys
+
+MAX_ITEMS = "500"
+TEXT_TYPES = ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT")
+NATIVE = ("image/png", "image/jpeg", "image/gif", "image/bmp")
+
+
+def paste(mime):
+    r = subprocess.run(["wl-paste", "--no-newline", "--type", mime], capture_output=True, timeout=10)
+    return r.stdout if r.returncode == 0 else b""
+
+
+def store(data):
+    if data:
+        subprocess.run(["cliphist", "-max-items", MAX_ITEMS, "store"], input=data, timeout=10)
+
+
+def main():
+    # wl-paste hands us the content on stdin; we pick the type ourselves, so just drain it.
+    try:
+        sys.stdin.buffer.read()
+    except Exception:
+        pass
+    if os.environ.get("CLIPBOARD_STATE", "") in ("sensitive", "clear", "nil"):
+        return
+    r = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=5)
+    types = [t.strip() for t in r.stdout.splitlines() if t.strip()]
+    if not types or "x-kde-passwordManagerHint" in types:
+        return
+
+    text = next((t for t in TEXT_TYPES if t in types), None)
+    if text:
+        store(paste(text))
+        return
+
+    images = [t for t in types if t.startswith("image/")]
+    if not images:
+        return
+    if "image/png" in images:
+        store(paste("image/png"))
+        return
+    mime = next((t for t in NATIVE if t in images), images[0])
+    data = paste(mime)
+    if not data:
+        return
+    if mime in NATIVE:
+        store(data)
+        return
+    # WebP, AVIF, TIFF...: convert to PNG first (first frame of animations).
+    fmt = mime.split("/", 1)[1].split(";")[0]
+    conv = subprocess.run(["magick", f"{fmt}:-[0]", "png:-"], input=data, capture_output=True, timeout=20)
+    if conv.returncode == 0 and conv.stdout:
+        store(conv.stdout)
+
+
+if __name__ == "__main__":
+    main()

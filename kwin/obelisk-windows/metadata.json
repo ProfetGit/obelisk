@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [{ "Name": "Obelisk" }],
+        "Category": "Window Open/Close Animation",
+        "Description": "Calm open, close, minimize and restore animations for the Obelisk desktop",
+        "EnabledByDefault": false,
+        "Id": "obelisk-windows",
+        "License": "GPL",
+        "Name": "Obelisk windows"
+    },
+    "X-KDE-Ordering": 60,
+    "X-KWin-Exclusive-Category": "toplevel-open-close-animation",
+    "X-Plasma-API": "javascript"
+}

@@ -1,0 +1,64 @@
+#!/bin/bash
+# Obelisk lock screen (Plasma/Shell package "org.obelisk.lock", lockscreen part only).
+#   obelisk-lock install    copy obelisk/lockscreen into the package and select it
+#   obelisk-lock off        go back to Plasma's own lock screen (one command undo)
+#   obelisk-lock status
+#   obelisk-lock preview [out.png] [id]   run the greeter in a hidden nested KWin and screenshot it
+# kscreenlocker_greet takes its QML from the shell package named by
+# plasmashellrc [Shell] ShellPackage (plasmashell itself ignores that key).
+set -euo pipefail
+
+ID=org.obelisk.lock
+SRC="$(cd "$(dirname "$(readlink -f "$0")")/../lockscreen" && pwd)"
+PKG="$HOME/.local/share/plasma/shells/$ID"
+BACKUPS="$(cd "$SRC/../.." && pwd)/backups"
+
+copy_pkg() {
+    local dest=$1 id=$2 name=$3
+    mkdir -p "$dest/contents/lockscreen"
+    # Real files only: KPackage refuses files that resolve outside the package.
+    cp -rLf "$SRC/." "$dest/contents/lockscreen/"
+    cat > "$dest/metadata.json" <<EOF
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": { "Id": "$id", "Name": "$name", "Description": "Obelisk lock screen", "Version": "1" },
+    "X-Plasma-APIVersion": "2"
+}
+EOF
+}
+
+case "${1:-status}" in
+install)
+    mkdir -p "$BACKUPS"
+    stamp=$(date +%Y%m%d-%H%M)
+    for f in plasmashellrc kscreenlockerrc; do
+        [ -e "$BACKUPS/$f.before-obelisk-lock" ] || cp -a "$HOME/.config/$f" "$BACKUPS/$f.before-obelisk-lock"
+    done
+    copy_pkg "$PKG" "$ID" "Obelisk"
+    kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage "$ID"
+    echo "installed $PKG, selected (plasmashellrc [Shell] ShellPackage=$ID)"
+    ;;
+off)
+    kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
+    echo "Plasma's own lock screen is back (package left in $PKG)"
+    ;;
+status)
+    cur=$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)
+    echo "selected: ${cur:-<Plasma default>}"
+    [ -d "$PKG" ] && echo "package: $PKG" || echo "package: not installed"
+    ;;
+preview)
+    exec "$SRC/../tools/lock-preview" "${2:-/tmp/obelisk-lock-preview}" "${3:--}" "${4:-5}"
+    ;;
+dev)
+    # Fresh copy under a test id, for `preview <out> org.obelisk.lockdev`.
+    # `dev awake` starts it with the password card already up (screenshots only).
+    d="$HOME/.local/share/plasma/shells/org.obelisk.lockdev"
+    copy_pkg "$d" org.obelisk.lockdev "Obelisk (dev)"
+    if [ "${2:-}" = awake ]; then
+        sed -i 's/^    property bool awake: false$/    property bool awake: true/' "$d/contents/lockscreen/LockScreenUi.qml"
+    fi
+    echo "dev copy updated${2:+ ($2)}"
+    ;;
+*) echo "usage: obelisk-lock install|off|status|dev [awake]|preview [out] [shell-id] [seconds]" >&2; exit 2 ;;
+esac

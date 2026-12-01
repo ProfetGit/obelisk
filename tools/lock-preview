@@ -1,0 +1,28 @@
+#!/bin/bash
+# Runs the lock screen greeter in testing mode inside a hidden nested KWin
+# (own D-Bus, virtual 3440x1440 output) and saves a screenshot. Nothing shows on
+# the real screens and nothing takes the real keyboard.
+#   lock-preview <out-base> [shell-id|-] [seconds]
+# Writes <out-base>.png (+ .log).
+set -u
+OUT=$1; SHELLID=${2:--}; WAIT=${3:-5}
+[ "$SHELLID" = "-" ] && SHELLID=""
+if [ "${INNER:-}" = 1 ]; then
+    export QT_QPA_PLATFORM=wayland QT_FORCE_STDERR_LOGGING=1
+    export QT_LOGGING_RULES="kscreenlocker*=true;qml*=true;js*=true"
+    # PREVIEW_PRE: command started first inside the nested session (e.g. a fake media player).
+    [ -n "${PREVIEW_PRE:-}" ] && { $PREVIEW_PRE & sleep 1; }
+    /usr/lib/kscreenlocker_greet --testing ${SHELLID:+--shell "$SHELLID"} > "$OUT.log" 2>&1 &
+    G=$!
+    sleep "$WAIT"
+    spectacle -b -n -f -o "$OUT.png" >> "$OUT.log" 2>&1
+    sleep 0.3
+    kill $G 2>/dev/null; wait $G 2>/dev/null
+    exit 0
+fi
+unset WAYLAND_DISPLAY DISPLAY
+export XDG_SESSION_TYPE=wayland INNER=1
+timeout 60 dbus-run-session -- kwin_wayland --virtual --width 3440 --height 1440 \
+    --socket "obl-lock-test-$$" \
+    --exit-with-session "$(readlink -f "$0") $OUT ${SHELLID:--} $WAIT" > "$OUT.kwin.log" 2>&1
+[ -f "$OUT.png" ] && echo "$OUT.png" || { echo "no screenshot; see $OUT.log $OUT.kwin.log" >&2; exit 1; }

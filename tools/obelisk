@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# obelisk install | on | off | status | reload | log | restore-plasma-dock
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+kwin_reconfigure() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null; }
+
+install() {
+    mkdir -p ~/.config/quickshell ~/.config/obelisk ~/.config/systemd/user ~/.local/bin
+    ln -sfn "$ROOT" ~/.config/quickshell/obelisk
+    ln -sfn "$ROOT/systemd/obelisk.service" ~/.config/systemd/user/obelisk.service
+    ln -sfn "$ROOT/tools/obelisk" ~/.local/bin/obelisk
+    if kpackagetool6 --type KWin/Script --show obelisk-shortcuts >/dev/null 2>&1; then
+        kpackagetool6 --type KWin/Script --upgrade "$ROOT/kwin/obelisk-shortcuts" >/dev/null
+    else
+        kpackagetool6 --type KWin/Script --install "$ROOT/kwin/obelisk-shortcuts" >/dev/null
+    fi
+    kwriteconfig6 --file kwinrc --group Plugins --key obelisk-shortcutsEnabled true
+    # Window animations (replace stock scale + squash) and the Alt+Tab switcher.
+    if kpackagetool6 --type KWin/Effect --show obelisk-windows >/dev/null 2>&1; then
+        kpackagetool6 --type KWin/Effect --upgrade "$ROOT/kwin/obelisk-windows" >/dev/null
+    else
+        kpackagetool6 --type KWin/Effect --install "$ROOT/kwin/obelisk-windows" >/dev/null
+    fi
+    kwriteconfig6 --file kwinrc --group Plugins --key obelisk-windowsEnabled true
+    kwriteconfig6 --file kwinrc --group Plugins --key scaleEnabled false
+    kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
+    if kpackagetool6 --type KWin/WindowSwitcher --show obelisk >/dev/null 2>&1; then
+        kpackagetool6 --type KWin/WindowSwitcher --upgrade "$ROOT/kwin/obelisk-switcher" >/dev/null
+    else
+        kpackagetool6 --type KWin/WindowSwitcher --install "$ROOT/kwin/obelisk-switcher" >/dev/null
+    fi
+    kwriteconfig6 --file kwinrc --group TabBox --key LayoutName obelisk
+    systemctl --user daemon-reload
+    kwin_reconfigure
+    echo "installed"
+}
+
+# Plasma's sound helper shows its own volume pop-up on every change.
+plasma_sound_osd() {
+    qdbus6 org.kde.kded6 /kded org.kde.kded6.setModuleAutoloading audioshortcutsservice "$1" >/dev/null
+    if [ "$1" = true ]; then qdbus6 org.kde.kded6 /kded org.kde.kded6.loadModule audioshortcutsservice >/dev/null
+    else qdbus6 org.kde.kded6 /kded org.kde.kded6.unloadModule audioshortcutsservice >/dev/null; fi
+}
+
+on() {
+    python3 -I "$ROOT/tools/meta-key" obelisk
+    plasma_sound_osd false
+    systemctl --user stop plasma-plasmashell.service || true
+    # Masked = it stays off at the next login too (Obelisk draws the wallpaper).
+    systemctl --user mask plasma-plasmashell.service >/dev/null
+    systemctl --user start obelisk.service
+    echo "obelisk on"
+}
+
+off() {
+    systemctl --user stop obelisk.service || true
+    python3 -I "$ROOT/tools/meta-key" plasma
+    plasma_sound_osd true
+    systemctl --user start swaync.service 2>/dev/null || true
+    systemctl --user unmask plasma-plasmashell.service >/dev/null
+    systemctl --user start plasma-plasmashell.service
+    echo "plasma on"
+}
+
+restore_plasma_dock() {
+    local b="$ROOT/../backups/plasma-appletsrc.before-obelisk-dock"
+    [ -f "$b" ] || { echo "no backup at $b" >&2; exit 1; }
+    systemctl --user stop plasma-plasmashell.service
+    cp "$b" ~/.config/plasma-org.kde.plasma.desktop-appletsrc
+    python3 -I "$ROOT/tools/meta-key" plasma
+    systemctl --user unmask plasma-plasmashell.service >/dev/null
+    systemctl --user start plasma-plasmashell.service
+    echo "plasma dock restored"
+}
+
+status() {
+    printf 'obelisk: %s\nplasma:  %s (%s)\n' \
+        "$(systemctl --user is-active obelisk.service || true)" \
+        "$(systemctl --user is-active plasma-plasmashell.service || true)" \
+        "$(systemctl --user is-enabled plasma-plasmashell.service 2>/dev/null || true)"
+}
+
+case "${1:-status}" in
+    install) install ;;
+    on) on ;;
+    off) off ;;
+    status) status ;;
+    reload) systemctl --user restart obelisk.service ;;
+    log) qs log -c obelisk "${@:2}" ;;
+    restore-plasma-dock) restore_plasma_dock ;;
+    *) echo "usage: obelisk install|on|off|status|reload|log|restore-plasma-dock" >&2; exit 2 ;;
+esac

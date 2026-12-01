@@ -1,0 +1,838 @@
+#!/usr/bin/env python3
+"""Obelisk updater, user side (no root here).
+
+  check            look for updates (repos, AUR, Flatpak), news, disk, lock
+  run [--aur] [--no-snapshot] [--demo]
+                   install them; root work goes through obelisk-update-root
+                   via pkexec (one password prompt). Meant to be started with
+                   systemd-run so a shell restart never interrupts it.
+  cancel           ask a running update to stop (only before installing)
+  ack <link>       mark a news item as read (unblocks updating)
+  clean-cache      free old package downloads (asks for the password)
+  history          print the update history
+
+State lives in ~/.local/state/obelisk/updates: check.json (last check),
+progress.json (live run state, read by services/Updates.qml), history.json,
+acks.json, logs/.
+"""
+import email.utils
+import fcntl
+import html
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT_HELPER = os.path.join(HERE, "obelisk-update-root")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "obelisk", "updates")
+LOGS = os.path.join(STATE, "logs")
+CHECK = os.path.join(STATE, "check.json")
+PROGRESS = os.path.join(STATE, "progress.json")
+HISTORY = os.path.join(STATE, "history.json")
+ACKS = os.path.join(STATE, "acks.json")
+CANCEL = os.path.join(STATE, "cancel")
+RUNLOCK = os.path.join(STATE, "run.lock")
+PACMAN_LOG = "/var/log/pacman.log"
+NEWS_URL = "https://archlinux.org/feeds/news/"
+BLUR_PKG = "kwin-effects-better-blur-dx"
+
+ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+# What a non-programmer cares about in an update.
+KERNEL_RE = re.compile(r"^linux(-[a-z0-9]+)*$")
+RESTART_DESKTOP = {"kwin", "plasma-workspace", "qt6-base", "qt6-declarative", "kdecoration", "kwayland", "xdg-desktop-portal-kde", "quickshell"}
+RESTART_CORE = {"glibc", "systemd", "systemd-libs", "dbus", "dbus-broker", "mesa", "wayland", "pipewire", "wireplumber", "openssl"}
+MANUAL_RE = re.compile(r"manual intervention|intervention (is )?required|requires? (a )?manual|manual (step|action)|action required", re.I)
+
+
+def mkdirs():
+    os.makedirs(LOGS, exist_ok=True)
+
+
+def load(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def sh(cmd, timeout=120):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=ENV, timeout=timeout, errors="replace")
+        return r.returncode, r.stdout, r.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, "", str(e)
+
+
+def parse_arrows(text):
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\S+) (\S+) -> (\S+)", line.strip())
+        if m:
+            out.append({"name": m.group(1), "old": m.group(2), "new": m.group(3)})
+    return out
+
+
+def short_version(v):
+    v = re.sub(r"^\d+:", "", v)
+    v = re.sub(r"-[\d.]+$", "", v)
+    return v
+
+
+# ---- apps: which packages have a launcher entry -----------------------------
+def desktop_apps(names):
+    if not names:
+        return {}
+    code, out, _ = sh(["pacman", "-Ql"] + names)
+    found = {}
+    for line in out.splitlines():
+        pkg, _, path = line.partition(" ")
+        if re.match(r"^/usr/share/applications/[^/]+\.desktop$", path):
+            info = read_desktop(path)
+            if info:
+                found.setdefault(pkg, []).append((os.path.basename(path).lower(), info))
+    apps = {}
+    for pkg, entries in found.items():
+        stem = re.sub(r"-(bin|git|desktop|openjdk)$", "", pkg).lower()
+        named = [i for f, i in entries if stem in f]
+        if named:
+            apps[pkg] = named[0]
+        elif len(entries) <= 2:
+            apps[pkg] = entries[0][1]
+    return apps
+
+
+def read_desktop(path):
+    name = icon = None
+    nodisplay = False
+    try:
+        with open(path, errors="replace") as f:
+            section = ""
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    section = line
+                    continue
+                if section != "[Desktop Entry]":
+                    continue
+                if line.startswith("Name=") and name is None:
+                    name = line[5:]
+                elif line.startswith("Icon=") and icon is None:
+                    icon = line[5:]
+                elif line in ("NoDisplay=true", "Hidden=true"):
+                    nodisplay = True
+    except OSError:
+        return None
+    if nodisplay or not name:
+        return None
+    return {"label": name, "icon": icon or ""}
+
+
+def tag_for(name):
+    if KERNEL_RE.match(name) and not name.endswith("-headers"):
+        return "kernel"
+    if name in ("nvidia-utils", "nvidia-open-dkms", "nvidia-dkms") or (name.startswith("linux") and name.endswith("nvidia-open")):
+        return "driver"
+    if name in RESTART_DESKTOP:
+        return "desktop"
+    if name in RESTART_CORE:
+        return "core"
+    return ""
+
+
+def highlights(repo):
+    """Plain-language list of the notable parts of an update."""
+    by = {p["name"]: p for p in repo}
+    out = []
+    kern = [p for p in repo if tag_for(p["name"]) == "kernel"]
+    if kern:
+        main = by.get("linux-cachyos") or kern[0]
+        out.append({"key": "kernel", "text": "Linux kernel " + short_version(main["new"])})
+    if "nvidia-utils" in by:
+        out.append({"key": "driver", "text": "NVIDIA driver " + short_version(by["nvidia-utils"]["new"])})
+    if "plasma-workspace" in by:
+        out.append({"key": "desktop", "text": "Plasma " + short_version(by["plasma-workspace"]["new"])})
+    elif "kwin" in by:
+        out.append({"key": "desktop", "text": "KWin " + short_version(by["kwin"]["new"])})
+    if "mesa" in by:
+        out.append({"key": "graphics", "text": "Mesa graphics " + short_version(by["mesa"]["new"])})
+    if "glibc" in by or "systemd" in by:
+        out.append({"key": "core", "text": "core system parts"})
+    return out
+
+
+# ---- news ---------------------------------------------------------------------
+def last_success():
+    for h in load(HISTORY, []):
+        if h.get("result") == "done":
+            return h.get("started", 0)
+    try:
+        with open(os.path.expanduser("~/.local/state/arch-update/last_update_run")) as f:
+            return time.mktime(time.strptime(f.read().strip(), "%Y-%m-%d"))
+    except Exception:
+        return time.time() - 14 * 86400
+
+
+def fetch_news():
+    try:
+        req = urllib.request.Request(NEWS_URL, headers={"User-Agent": "obelisk-updater"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            root = ET.fromstring(r.read())
+    except Exception as e:
+        return None, str(e)
+    since = last_success()
+    acks = set(load(ACKS, []))
+    items = []
+    for it in list(root.iter("item"))[:8]:
+        title = (it.findtext("title") or "").strip()
+        link = (it.findtext("link") or "").strip()
+        body = html.unescape(re.sub(r"<[^>]+>", " ", it.findtext("description") or ""))
+        try:
+            ts = email.utils.parsedate_to_datetime(it.findtext("pubDate")).timestamp()
+        except Exception:
+            ts = 0
+        new = ts > since - 86400
+        manual = bool(MANUAL_RE.search(title) or MANUAL_RE.search(body[:3000]))
+        m = re.match(r"^`?([A-Za-z0-9@._+-]+)`?\s*(>=|≥|\d|update|is |was |renamed)", title)
+        affects = True
+        if m and m.group(1).lower() not in ("update", "arch", "the", "aur"):
+            affects = sh(["pacman", "-Qq", m.group(1).lower()])[0] == 0
+        manual = manual and affects
+        items.append({
+            "title": title, "link": link, "date": ts, "new": new, "manual": manual,
+            "acked": link in acks, "affects": affects, "blocking": new and manual and link not in acks,
+            "summary": re.sub(r"\s+", " ", body).strip()[:400],
+        })
+    return items, ""
+
+
+# ---- lock / disk ----------------------------------------------------------------
+def pacman_busy():
+    if not os.path.exists("/var/lib/pacman/db.lck"):
+        return ""
+    code, out, _ = sh(["pgrep", "-x", "-l", "pacman|paru|yay|pamac|pamac-daemon|packagekitd|octopi"])
+    return "busy" if out.strip() else "stale"
+
+
+AUR_SEEN = os.path.join(STATE, "aur-maintainers.json")
+
+
+def aur_maintainers(names):
+    """AUR maintainers now vs when first seen. A package that changed hands (or
+    was orphaned) is held back: hijacked AUR packages are how malware spreads."""
+    if not names:
+        return {}
+    q = "&".join("arg[]=" + urllib.parse.quote(n) for n in names)
+    try:
+        req = urllib.request.Request("https://aur.archlinux.org/rpc/v5/info?" + q, headers={"User-Agent": "obelisk-updater"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.load(r)
+    except Exception:
+        return {}
+    seen = load(AUR_SEEN, {})
+    out = {}
+    for it in data.get("results", []):
+        n, now = it.get("Name"), it.get("Maintainer")
+        if n not in seen:
+            seen[n] = now
+        out[n] = {"maintainer": now or "", "before": seen[n] or "", "held": now != seen[n] or not now}
+    save(AUR_SEEN, seen)
+    return out
+
+
+def cache_freeable():
+    """Bytes paccache would free keeping 1 old version (0 of removed packages)."""
+    total = 0.0
+    units = {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}
+    for flags in (["-dk1"], ["-duk0"]):
+        out = sh(["paccache"] + flags)[1]
+        m = re.search(r"disk space saved: ([\d.]+) (\w+)", out)
+        if m:
+            total += float(m.group(1)) * units.get(m.group(2), 1)
+    return int(total)
+
+
+def disk_free(path="/var/cache/pacman/pkg"):
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return shutil.disk_usage("/").free
+
+
+# ---- check ------------------------------------------------------------------------
+def cmd_check(write=True):
+    mkdirs()
+    t0 = time.time()
+    res = {"time": t0, "repo": [], "aur": [], "flatpak": [], "newDeps": [], "downloadBytes": 0,
+           "errors": [], "news": [], "newsError": "", "highlights": [], "restart": [],
+           "blurRebuild": False, "lock": "", "free": 0, "need": 0, "pacnew": [], "cacheBytes": 0}
+
+    news_box = {}
+    th = threading.Thread(target=lambda: news_box.update(zip(("items", "err"), fetch_news())), daemon=True)
+    th.start()
+
+    code, out, err = sh(["checkupdates"], timeout=180)
+    if code == 0:
+        res["repo"] = parse_arrows(out)
+    elif code != 2:
+        res["errors"].append("System packages: " + (err.strip().splitlines() or ["could not check"])[-1])
+
+    dbdir = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"checkup-db-{os.getuid()}")
+    if res["repo"] and os.path.isdir(dbdir):
+        code, out, _ = sh(["pacman", "-Sup", "--dbpath", dbdir, "--logfile", "/dev/null", "--print-format", "%n %s"])
+        known = {p["name"] for p in res["repo"]}
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1].isdigit():
+                res["downloadBytes"] += int(parts[1])
+                if parts[0] not in known:
+                    res["newDeps"].append(parts[0])
+
+    if shutil.which("paru"):
+        code, out, err = sh(["paru", "-Qua", "--nodevel"], timeout=90)
+        res["aur"] = parse_arrows(out)
+        if code not in (0, 1) and not res["aur"]:
+            res["errors"].append("AUR: could not check")
+
+    if shutil.which("flatpak"):
+        for inst in ("--system", "--user"):
+            code, out, _ = sh(["flatpak", "remote-ls", "--updates", inst, "--columns=name,application,version,branch"], timeout=90)
+            for line in out.splitlines():
+                cols = line.split("\t")
+                if len(cols) >= 2 and cols[1]:
+                    res["flatpak"].append({"name": cols[1], "label": cols[0] or cols[1],
+                                           "new": cols[2] if len(cols) > 2 else "", "where": inst[2:]})
+
+    apps = desktop_apps([p["name"] for p in res["repo"]])
+    for p in res["repo"]:
+        p["tag"] = tag_for(p["name"])
+        if p["name"] in apps:
+            p.update(apps[p["name"]])
+    watch = aur_maintainers([p["name"] for p in res["aur"]] + [BLUR_PKG])
+    for p in res["aur"]:
+        p.update(watch.get(p["name"], {"held": False}))
+    res["blurHeld"] = watch.get(BLUR_PKG, {}).get("held", False)
+
+    names = {p["name"] for p in res["repo"]}
+    res["highlights"] = highlights(res["repo"])
+    res["restart"] = sorted({tag_for(n) for n in names} - {""})
+    res["blurRebuild"] = "kwin" in names and sh(["pacman", "-Q", BLUR_PKG])[0] == 0
+    res["lock"] = pacman_busy()
+    res["free"] = disk_free()
+    res["need"] = int(res["downloadBytes"] * 2.5) + 2 * 1024 ** 3
+    res["pacnew"] = sh(["pacdiff", "-o"])[1].split()
+    res["cacheBytes"] = cache_freeable()
+
+    th.join(timeout=10)
+    items, err = news_box.get("items"), news_box.get("err", "timeout")
+    res["news"] = items or []
+    res["newsError"] = "" if items is not None else (err or "timeout")
+    res["took"] = round(time.time() - t0, 1)
+    if write:
+        save(CHECK, res)
+    return res
+
+
+# ---- run ------------------------------------------------------------------------------
+class Progress:
+    """Live state for the UI, written at most ~8 times a second."""
+
+    def __init__(self, log_path, weights):
+        self.d = {"state": "running", "step": "start", "title": "Starting", "detail": "",
+                  "done": 0, "total": 0, "percent": 0.0, "canCancel": True,
+                  "started": time.time(), "tail": [], "log": log_path, "result": None}
+        self.weights = weights
+        self.last = 0
+        self.log = open(log_path, "a", buffering=1)
+
+    def line(self, text):
+        self.log.write(text + "\n")
+        if text.strip():
+            self.d["tail"] = (self.d["tail"] + [text[:300]])[-14:]
+        self.flush()
+
+    def step(self, step, title, detail="", total=0, can_cancel=False):
+        self.d.update(step=step, title=title, detail=detail, done=0, total=total, canCancel=can_cancel)
+        self.line(f"### {title}")
+        self.set_percent(0)
+        self.flush(force=True)
+
+    def set_percent(self, frac):
+        lo, hi = self.weights.get(self.d["step"], (self.d["percent"], self.d["percent"]))
+        self.d["percent"] = round(max(self.d["percent"], lo + (hi - lo) * max(0.0, min(1.0, frac))), 4)
+
+    def count(self, detail, done=None):
+        self.d["done"] = self.d["done"] + 1 if done is None else done
+        self.d["detail"] = detail
+        if self.d["total"]:
+            self.set_percent(self.d["done"] / self.d["total"])
+        self.flush()
+
+    def flush(self, force=False):
+        now = time.time()
+        if force or now - self.last > 0.12:
+            self.last = now
+            save(PROGRESS, self.d)
+
+    def finish(self, state, result):
+        self.d.update(state=state, result=result, canCancel=False, ended=time.time())
+        if state == "done":
+            self.d["percent"] = 1.0
+        self.flush(force=True)
+        self.log.close()
+
+
+DL_RE = re.compile(r"^\s*(\S+) downloading\.\.\.$")
+
+
+def dl_name(f):
+    m = re.match(r"^(\S+)-[^-]+-[^-]+-[^-]+\.pkg\.tar\.\w+$", f)
+    return m.group(1) if m else f
+OP_RE = re.compile(r"^(upgrading|installing|reinstalling|downgrading|removing) (\S+)\.\.\.$")
+HOOK_RE = re.compile(r"^\((\d+)/(\d+)\) (.+)$")
+
+
+def hook_text(t):
+    low = t.lower()
+    if any(k in low for k in ("initcpio", "mkinitcpio", "dracut", "booster", "kernel-install", "ukify")):
+        return "Preparing the new kernel for startup"
+    if "dkms" in low:
+        return "Building drivers for the new kernel"
+    if "font" in low:
+        return "Refreshing fonts"
+    if "icon" in low:
+        return "Refreshing icons"
+    if "systemd" in low or "daemon" in low:
+        return "Reloading system services"
+    return t.rstrip(".")
+
+
+def classify(lines, step, changed):
+    """Turn tool output into a plain-language explanation."""
+    text = "\n".join(lines[-400:])
+    nothing = "Nothing was changed." if not changed else "The update stopped partway. Your PC is usable, but run the update again to finish it."
+
+    def r(title, body, action="retry"):
+        return {"title": title, "text": body + " " + nothing, "action": action, "changed": changed}
+
+    if re.search(r"unable to lock database|db\.lck", text) or "error locked" in text:
+        return r("Another installer is busy", "Some other program is installing software right now. Wait for it to finish, then try again.")
+    if re.search(r"not enough free disk space|No space left", text, re.I):
+        return r("Not enough disk space", "The disk is too full to finish the update. Free some space, then try again.")
+    if re.search(r"are in conflict|unresolvable package conflicts", text):
+        m = re.search(r"(\S+) and (\S+) are in conflict", text)
+        who = f" ({m.group(1)} and {m.group(2)})" if m else ""
+        return r("Two packages clash", f"Two packages can't be installed together{who}, and choosing which one to remove needs a person. Open the update in a terminal and answer the question there.", "terminal")
+    if re.search(r"conflicting files|exists in filesystem", text):
+        m = re.search(r"(\S+): (\S+) exists in filesystem", text)
+        who = f" ({m.group(2)})" if m else ""
+        return r("Some files are in the way", f"The update wants to write files that already exist{who}, usually left behind by a program installed by hand. This needs a manual fix.", "terminal")
+    if re.search(r"could not satisfy dependencies|breaks dependency|unable to satisfy dependency", text):
+        m = re.search(r"breaks dependency '([^']+)' required by (\S+)", text)
+        who = f" ({m.group(2)} needs {m.group(1)})" if m else ""
+        return r("Packages don't fit together yet", f"Some updates don't fit with what's installed{who}. This is usually fixed by the packagers within a day or two. Try again tomorrow.", "wait")
+    if re.search(r"PGP signature|unknown trust|invalid or corrupted package|key .* could not be (looked up|imported)|keyring is not writable", text, re.I):
+        return r("Security check failed", "A package's security signature didn't check out, so nothing was installed from it. This usually clears up after a while; try again later.")
+    if re.search(r"Permission denied|failed to setup a download payload", text):
+        return r("The updater hit a permission problem", "This is a fault in the updater itself, not your internet. 'Show the log' has the details.", "terminal")
+    if re.search(r"failed retrieving file|failed to retrieve|Could not resolve host|Connection timed out|Operation too slow|failed to synchronize", text, re.I):
+        return r("Download failed", "The download didn't work (internet connection or the download server). Try again in a few minutes.")
+    if step == "auth":
+        return {"title": "Password not entered", "text": "The update needs your password to install. Nothing was changed.", "action": "retry", "changed": False}
+    return r("The update stopped", "Something went wrong. 'Show details' has the full output.", "terminal")
+
+
+def run_proc(cmd, prog, on_line, cancel_ok=None, stdin=False):
+    """Run a command, feed each output line to on_line. cancel_ok() says when
+    a cancel request may be passed on; it is sent as 'cancel' on stdin (root
+    helper) or SIGINT (own processes)."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,
+                         text=True, errors="replace", env=ENV, start_new_session=not stdin)
+    stop = threading.Event()
+
+    def watch():
+        sent = False
+        while not stop.is_set():
+            if not sent and os.path.exists(CANCEL) and cancel_ok and cancel_ok():
+                sent = True
+                try:
+                    if stdin:
+                        p.stdin.write("cancel\n")
+                        p.stdin.flush()
+                    else:
+                        os.killpg(p.pid, signal.SIGINT)
+                except Exception:
+                    pass
+            time.sleep(0.25)
+
+    threading.Thread(target=watch, daemon=True).start()
+    for line in p.stdout:
+        line = line.rstrip("\n")
+        prog.line(line)
+        on_line(line)
+    code = p.wait()
+    stop.set()
+    return code
+
+
+def pacman_log_offset():
+    try:
+        return os.path.getsize(PACMAN_LOG)
+    except OSError:
+        return 0
+
+
+def pacman_changes(offset):
+    out = []
+    try:
+        with open(PACMAN_LOG, errors="replace") as f:
+            f.seek(offset)
+            for line in f:
+                m = re.search(r"\[ALPM\] (upgraded|installed|removed|downgraded|reinstalled) (\S+) \(([^)]*)\)", line)
+                if m:
+                    old, _, new = m.group(3).partition(" -> ")
+                    out.append([m.group(1), m.group(2), old if new else "", new or old])
+    except OSError:
+        pass
+    return out
+
+
+def cmd_run(args):
+    mkdirs()
+    lockf = open(RUNLOCK, "w")
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("already running", file=sys.stderr)
+        return 1
+    try:
+        os.remove(CANCEL)
+    except FileNotFoundError:
+        pass
+
+    demo = "--demo" in args
+    want_aur = "--aur" in args
+    snapshot = "--no-snapshot" not in args
+    check = load(CHECK, {})
+    if not demo and (not check or time.time() - check.get("time", 0) > 3600):
+        check = cmd_check()
+    blocking = [n for n in check.get("news", []) if n.get("blocking") and n["link"] not in set(load(ACKS, []))]
+
+    aur_targets = [p["name"] for p in check.get("aur", []) if not p.get("held")] if want_aur else []
+    if check.get("blurRebuild") and not check.get("blurHeld") and BLUR_PKG not in aur_targets:
+        aur_targets.append(BLUR_PKG)
+    has_repo = bool(check.get("repo"))
+    has_flat = bool(check.get("flatpak"))
+
+    # Share of the bar per step.
+    w, plan = {}, []
+    if has_repo or has_flat:
+        plan += [("auth", 1), ("snapshot", 2), ("sync", 2), ("keyring", 1), ("download", 30), ("prepare", 3), ("install", 36), ("hooks", 8)]
+        if has_flat:
+            plan += [("flatpak", 5)]
+    if aur_targets:
+        plan += [("aur-build", 4 * len(aur_targets)), ("aur-install", 3)]
+    total_w = sum(x for _, x in plan) or 1
+    acc = 0.0
+    for name, x in plan:
+        w[name] = (acc / total_w, (acc + x) / total_w)
+        acc += x
+
+    stamp = time.strftime("%Y-%m-%d_%H%M%S")
+    log_path = os.path.join(LOGS, stamp + (".demo" if demo else "") + ".log")
+    prog = Progress(log_path, w)
+    entry = {"id": stamp, "started": time.time(), "demo": demo, "result": "running"}
+    offset = pacman_log_offset()
+    pacnew_before = set(sh(["pacdiff", "-o"])[1].split())
+    S = {"step": "start", "changed": False, "snapshot": "", "warnings": []}
+
+    def fail(state, info):
+        entry.update(result=state, ended=time.time(), error=info)
+        finish_history(entry, offset, pacnew_before, prog, demo)
+        prog.finish(state, info)
+        if not demo:
+            notify("Update " + ("cancelled" if state == "cancelled" else "needs attention"), info["title"] + ". " + info["text"])
+        return 1
+
+    if blocking and not demo:
+        return fail("failed", {"title": "Read the news first", "text": "Arch posted a notice that may need a manual step: " + blocking[0]["title"] + ". Nothing was changed.", "action": "news", "changed": False})
+    if check.get("lock") == "busy" and not demo:
+        return fail("failed", classify(["error locked"], "start", False))
+
+    # ---- system part (root) ----
+    if has_repo or has_flat:
+        prog.step("auth", "Waiting for your password", "The password window may be behind other windows", can_cancel=False)
+        S["step"] = "auth"
+        lines = []
+
+        def on_root(line):
+            lines.append(line)
+            st = S["step"]
+            if line.startswith("@@ "):
+                parts = line[3:].split()
+                kind = parts[0]
+                if kind == "phase":
+                    ph = parts[1]
+                    if ph == "snapshot":
+                        prog.step("snapshot", "Making a restore point")
+                    elif ph == "sync":
+                        prog.step("sync", "Checking for the latest versions", can_cancel=True)
+                    elif ph == "keyring":
+                        prog.step("keyring", "Updating security keys")
+                    elif ph == "download":
+                        n = int(parts[2]) if len(parts) > 2 else 0
+                        prog.step("download", "Downloading", f"{n} files" if n else "", total=n, can_cancel=True)
+                    elif ph == "install":
+                        prog.step("prepare", "Checking the downloads")
+                        S["changed"] = True
+                    elif ph == "flatpak-system":
+                        prog.step("flatpak", "Updating Flatpak apps")
+                    S["step"] = prog.d["step"]
+                elif kind == "snapshot" and len(parts) > 2 and parts[1] == "made":
+                    S["snapshot"] = parts[2]
+                    entry["snapshot"] = parts[2]
+                    prog.d["detail"] = "Restore point made"
+                elif kind == "snapshot" and parts[1] == "failed":
+                    S["warnings"].append("No restore point: making it failed")
+                elif kind == "warning":
+                    S["warnings"].append("Some Flatpak apps didn't update")
+                return
+            if st == "download":
+                m = DL_RE.match(line)
+                if m and not m.group(1).endswith((".sig", ".db", ".files")):
+                    prog.count(dl_name(m.group(1)))
+            elif st in ("prepare", "install", "hooks"):
+                if line.startswith(":: Processing package changes"):
+                    tot = len(check.get("repo", [])) + len(check.get("newDeps", []))
+                    prog.step("install", "Installing", total=tot)
+                    S["step"] = "install"
+                elif line.startswith(":: Running post-transaction hooks"):
+                    prog.step("hooks", "Finishing up")
+                    S["step"] = "hooks"
+                elif S["step"] == "install":
+                    m = OP_RE.match(line)
+                    if m:
+                        prog.count(m.group(2))
+                elif S["step"] == "hooks":
+                    m = HOOK_RE.match(line)
+                    if m:
+                        prog.d["total"] = int(m.group(2))
+                        prog.count(hook_text(m.group(3)), int(m.group(1)))
+                elif S["step"] == "prepare" and line.endswith("..."):
+                    prog.d["detail"] = line.strip(": .").capitalize()
+                    prog.flush()
+            elif st == "flatpak" and line.strip():
+                prog.d["detail"] = line.strip()[:80]
+                prog.flush()
+
+        if demo:
+            cmd = [sys.executable, "-I", os.path.join(HERE, "obelisk-updates"), "_demo-root", CHECK]
+        else:
+            cmd = ["pkexec", ROOT_HELPER, "run", "--keep", "2"] + (["--snapshot"] if snapshot else []) + (["--flatpak"] if has_flat else [])
+        code = run_proc(cmd, prog, on_root, cancel_ok=lambda: prog.d["canCancel"], stdin=True)
+        if code in (126, 127) and S["step"] == "auth":
+            return fail("cancelled", classify(lines, "auth", False))
+        if code == 130 or any(l.startswith("@@ cancelled") for l in lines):
+            return fail("cancelled", {"title": "Update cancelled", "text": "Stopped before installing anything. Nothing was changed.", "action": "retry", "changed": False})
+        if code != 0:
+            return fail("failed", classify(lines, S["step"], S["changed"]))
+
+        # Flatpak apps installed just for this user.
+        if any(f.get("where") == "user" for f in check.get("flatpak", [])):
+            prog.step("flatpak", "Updating Flatpak apps")
+            S["step"] = "flatpak"
+            fcmd = ["true"] if demo else ["flatpak", "update", "--user", "-y", "--noninteractive"]
+            if run_proc(fcmd, prog, lambda l: (prog.d.update(detail=l.strip()[:80]), prog.flush()) if l.strip() else None) != 0:
+                S["warnings"].append("Some Flatpak apps didn't update")
+
+    # ---- AUR (built as you; installing asks for the password once more) ----
+    aur_failed = []
+    if aur_targets:
+        prog.step("aur-build", "Building AUR apps", ", ".join(aur_targets[:4]) + ("…" if len(aur_targets) > 4 else ""), total=len(aur_targets), can_cancel=True)
+        S["step"] = "aur-build"
+        alines = []
+
+        def on_aur(line):
+            alines.append(line)
+            m = re.match(r"^==> Making package: (\S+)", line)
+            if m and S["step"] == "aur-build":
+                prog.count(m.group(1))
+            elif re.match(r"^==> Finished making: ", line) and prog.d["done"] >= prog.d["total"]:
+                prog.step("aur-install", "Installing AUR apps", "Asks for your password again")
+                S["step"] = "aur-install"
+
+        if demo:
+            acmd = [sys.executable, "-I", os.path.join(HERE, "obelisk-updates"), "_demo-aur"] + aur_targets
+        else:
+            acmd = ["paru", "-S", "--noconfirm", "--skipreview", "--batchinstall", "--nodevel", "--noupgrademenu",
+                    "--color", "never", "--sudo", "pkexec"] + aur_targets
+        code = run_proc(acmd, prog, on_aur, cancel_ok=lambda: S["step"] == "aur-build")
+        if code != 0:
+            aur_failed = aur_targets
+            why = classify(alines, "aur", False)
+            if os.path.exists(CANCEL):
+                S["warnings"].append("AUR apps skipped (cancelled)")
+            else:
+                S["warnings"].append("AUR apps didn't update: " + why["title"].lower())
+            if BLUR_PKG in aur_targets:
+                S["warnings"].append("Window blur may be off until it is rebuilt")
+
+    entry.update(result="done", ended=time.time(), warnings=S["warnings"], aurFailed=aur_failed)
+    finish_history(entry, offset, pacnew_before, prog, demo)
+    result = {"title": "Update finished", "warnings": S["warnings"], "reboot": entry.get("reboot", []),
+              "pacnew": entry.get("pacnewNew", []), "snapshot": S["snapshot"], "counts": entry.get("counts", {})}
+    prog.finish("done", result)
+    if not demo:
+        n = sum(entry.get("counts", {}).values())
+        body = f"{n} updates installed." + (" Restart to finish." if entry.get("reboot") else "")
+        notify("Updates installed", body)
+        try:
+            cmd_check()
+        except Exception:
+            pass
+    return 0
+
+
+def finish_history(entry, offset, pacnew_before, prog, demo):
+    changes = [] if demo else pacman_changes(offset)
+    if demo:
+        for p in load(CHECK, {}).get("repo", []):
+            changes.append(["upgraded", p["name"], p["old"], p["new"]])
+    counts = {}
+    for c in changes:
+        counts[c[0]] = counts.get(c[0], 0) + 1
+    names = {c[1] for c in changes}
+    reboot = []
+    if any(tag_for(n) == "kernel" for n in names) or (not demo and not os.path.isdir(f"/usr/lib/modules/{os.uname().release}")):
+        reboot.append("kernel")
+    for tag in ("driver", "desktop", "core"):
+        if any(tag_for(n) == tag for n in names):
+            reboot.append(tag)
+    pacnew_now = set(sh(["pacdiff", "-o"])[1].split())
+    entry.update(changes=changes, counts=counts, reboot=reboot, pacnewNew=sorted(pacnew_now - pacnew_before),
+                 log=prog.d["log"])
+    if not demo:
+        hist = load(HISTORY, [])
+        hist.insert(0, entry)
+        save(HISTORY, hist[:40])
+
+
+def notify(title, body):
+    subprocess.Popen(["notify-send", "-a", "Updates", "-i", "system-software-update", title, body],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---- demo: replays a realistic run without root ---------------------------------------
+def demo_root(check_path):
+    check = load(check_path, {})
+    repo = check.get("repo", []) or [{"name": f"demo-pkg-{i}", "old": "1", "new": "2"} for i in range(40)]
+    out = lambda s: (print(s, flush=True))
+    cancelled = threading.Event()
+    threading.Thread(target=lambda: [cancelled.set() for l in sys.stdin if l.strip() == "cancel"], daemon=True).start()
+    time.sleep(1.5)
+    out("@@ phase snapshot"); time.sleep(0.6); out("@@ snapshot made /.obelisk-snapshots/pre-update-demo")
+    out("@@ phase sync"); out(":: Synchronizing package databases..."); time.sleep(0.8)
+    names = [p["name"] for p in repo] + check.get("newDeps", [])
+    out(f"@@ phase download {len(names)}")
+    out(":: Retrieving packages...")
+    for n in names:
+        if cancelled.is_set():
+            out("Interrupt signal received"); out("@@ cancelled download 130"); return 130
+        out(f" {n}-1.0-1-x86_64.pkg.tar.zst downloading...")
+        time.sleep(0.02)
+    out("@@ phase install")
+    for s in ("checking keyring...", "checking package integrity...", "loading package files...", "checking for file conflicts...", "checking available disk space..."):
+        out(s); time.sleep(0.25)
+    out(":: Processing package changes...")
+    for n in names:
+        out(f"upgrading {n}..."); time.sleep(0.015)
+    out(":: Running post-transaction hooks...")
+    hooks = ["Arming ConditionNeedsUpdate...", "Updating linux initcpios...", "Updating fontconfig cache...", "Updating icon theme caches...", "Reloading system manager configuration..."]
+    for i, h in enumerate(hooks, 1):
+        out(f"({i}/{len(hooks)}) {h}"); time.sleep(0.5)
+    if check.get("flatpak"):
+        out("@@ phase flatpak-system"); out("Updating org.freedesktop.Platform.GL.default"); time.sleep(0.8)
+    out("@@ done 0")
+    return 0
+
+
+def demo_aur(names):
+    for n in names:
+        print(f"==> Making package: {n} 1.0-1 (demo)", flush=True); time.sleep(0.7)
+        print(f"==> Finished making: {n} 1.0-1 (demo)", flush=True)
+    time.sleep(0.5)
+    return 0
+
+
+def main():
+    a = sys.argv[1:]
+    cmd = a[0] if a else "check"
+    if cmd == "check":
+        r = cmd_check()
+        print(json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in r.items() if k in ("repo", "aur", "flatpak", "newDeps", "downloadBytes", "lock", "took", "newsError")}))
+        return 0
+    if cmd == "run":
+        return cmd_run(a[1:])
+    if cmd == "cancel":
+        mkdirs()
+        open(CANCEL, "w").close()
+        return 0
+    if cmd == "ack" and a[1:2] and a[1].startswith("aur:"):
+        name = a[1][4:]
+        c = load(CHECK, {})
+        seen = load(AUR_SEEN, {})
+        for p in c.get("aur", []):
+            if p["name"] == name:
+                seen[name] = p.get("maintainer") or None
+                p["held"] = False
+        if name == BLUR_PKG:
+            c["blurHeld"] = False
+        save(AUR_SEEN, seen)
+        save(CHECK, c)
+        return 0
+    if cmd == "ack" and len(a) > 1:
+        acks = load(ACKS, [])
+        if a[1] not in acks:
+            acks.append(a[1])
+        save(ACKS, acks[-50:])
+        c = load(CHECK, None)
+        if c:
+            for n in c.get("news", []):
+                if n["link"] == a[1]:
+                    n["acked"], n["blocking"] = True, False
+            save(CHECK, c)
+        return 0
+    if cmd == "clean-cache":
+        code = subprocess.run(["pkexec", ROOT_HELPER, "clean-cache"]).returncode
+        return code
+    if cmd == "history":
+        print(json.dumps(load(HISTORY, []), indent=1))
+        return 0
+    if cmd == "_demo-root":
+        return demo_root(a[1])
+    if cmd == "_demo-aur":
+        return demo_aur(a[1:])
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

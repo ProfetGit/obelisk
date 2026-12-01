@@ -1,0 +1,66 @@
+#!/usr/bin/python3 -I
+"""Facts for Settings → About this computer, as one JSON line."""
+import json, os, platform, re, shutil, subprocess, time
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=4).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def gib(n):
+    return round(n / 1024 ** 3)
+
+
+osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read("/etc/os-release"), re.M))
+cpu = re.search(r"model name\s*:\s*(.+)", read("/proc/cpuinfo"))
+cpu = re.sub(r"\s+\d+-Core Processor$|\s+Processor$", "", cpu.group(1)) if cpu else ""
+threads = os.cpu_count() or 0
+mem_kb = int(re.search(r"MemTotal:\s+(\d+)", read("/proc/meminfo", "MemTotal: 0")).group(1))
+gpu = run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+if gpu:
+    name, vram = [x.strip() for x in gpu.split(",")[:2]]
+    gpu = f"{name.replace('NVIDIA GeForce ', 'GeForce ')} ({round(int(vram) / 1024)} GB)"
+else:
+    m = re.search(r"VGA compatible controller: (.+)", run(["lspci"]))
+    gpu = m.group(1) if m else ""
+
+disks = []
+for mount, label in (("/", "System drive"), ("/mnt/games", "Games drive")):
+    if os.path.ismount(mount) or mount == "/":
+        try:
+            u = shutil.disk_usage(mount)
+            disks.append({"label": label, "total": gib(u.total), "free": gib(u.free), "used": round(u.used / u.total, 3)})
+        except OSError:
+            pass
+
+up = float(read("/proc/uptime", "0").split()[0] or 0)
+plasma = run(["pacman", "-Q", "plasma-workspace"]).split(" ")[-1].split("-")[0]
+displays = []
+for d in sorted(os.listdir("/sys/class/drm")) if os.path.isdir("/sys/class/drm") else []:
+    if read(f"/sys/class/drm/{d}/status").strip() == "connected":
+        displays.append(re.sub(r"^card\d+-", "", d))
+
+print(json.dumps({
+    "host": platform.node(),
+    "os": osr.get("PRETTY_NAME", "Linux"),
+    "kernel": platform.release(),
+    "plasma": plasma,
+    "cpu": cpu, "threads": threads,
+    "gpu": gpu,
+    "ram": -(-mem_kb // (4 * 1024 ** 2)) * 4,  # what the box says: 31.3 GiB usable → 32
+    "disks": disks,
+    "uptime": int(up),
+    "booted": int(time.time() - up),
+    "displays": displays,
+}))

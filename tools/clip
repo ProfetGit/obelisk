@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Clipboard history helper for the Obelisk shell (on top of cliphist), Windows-style:
+pinned entries are kept in our own store, so they survive "Clear all" and the history limit.
+
+  clip list            JSON, newest first: [{uid, id, kind: text|image, text, image, w, h, size, pinned}]
+  clip copy <uid>      put an entry back on the clipboard
+  clip paste <uid> normal|terminal
+                       copy it, then press Ctrl+V (Ctrl+Shift+V) in the focused app via ydotool
+  clip pin <uid>       keep an entry
+  clip unpin <uid>     stop keeping it
+  clip delete <uid>    forget one entry (pinned or not)
+  clip clear           forget everything that isn't pinned
+"""
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CACHE = Path.home() / ".cache" / "obelisk" / "clip"
+PINS = Path.home() / ".local" / "share" / "obelisk" / "clip-pinned"
+INDEX = PINS / "index.json"
+MAX_ITEMS = "500"
+TEXT_CHARS = 1500
+BINARY = re.compile(r"^\[\[ binary data (?P<size>.+?) (?P<ext>\w+) (?P<w>\d+)x(?P<h>\d+) \]\]$")
+
+
+def cliphist(*args, data=None):
+    return subprocess.run(["cliphist", "-max-items", MAX_ITEMS, "-preview-width", "400", *args],
+                          input=data, capture_output=True, check=True).stdout
+
+
+def decode(cid):
+    # cliphist wants a list line ("id<TAB>preview"); a bare id with a newline fails.
+    return cliphist("decode", data=(cid + "\t\n").encode())
+
+
+def uid_of(preview):
+    return hashlib.sha1(preview.encode()).hexdigest()[:16]
+
+
+def history():
+    out = cliphist("list").decode("utf-8", "replace")
+    for line in out.splitlines():
+        cid, _, preview = line.partition("\t")
+        if cid.isdigit():
+            yield cid, preview
+
+
+def load_pins():
+    try:
+        return json.loads(INDEX.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def save_pins(pins):
+    PINS.mkdir(parents=True, exist_ok=True)
+    tmp = INDEX.with_suffix(".tmp")
+    tmp.write_text(json.dumps(pins, indent=1))
+    tmp.replace(INDEX)
+
+
+def image_mime(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:2] == b"BM":
+        return "image/bmp"
+    return None
+
+
+def describe(cid, preview):
+    """The shell's view of one cliphist entry (text decoded once, pictures saved once)."""
+    m = BINARY.match(preview)
+    if m:
+        img = CACHE / f"{cid}.{m['ext']}"
+        if not img.exists():
+            img.write_bytes(decode(cid))
+        return {"kind": "image", "text": "", "image": str(img), "w": int(m["w"]), "h": int(m["h"]),
+                "size": m["size"]}
+    txt = CACHE / f"{cid}.txt"
+    if not txt.exists():
+        raw = decode(cid)
+        mime = image_mime(raw)
+        if mime:
+            # A picture cliphist couldn't read (e.g. WebP): show it as a picture anyway.
+            img = CACHE / f"{cid}.png"
+            if not img.exists():
+                subprocess.run(["magick", mime.split("/")[1] + ":-[0]", str(img)], input=raw, capture_output=True)
+            w, h = picture_size(img)
+            return {"kind": "image", "text": "", "image": str(img), "w": w, "h": h, "size": f"{len(raw) // 1024} KiB"}
+        txt.write_text(raw.decode("utf-8", "replace")[:TEXT_CHARS])
+    return {"kind": "text", "text": txt.read_text()}
+
+
+def picture_size(img):
+    r = subprocess.run(["magick", "identify", "-format", "%w %h", str(img)], capture_output=True, text=True)
+    try:
+        w, h = r.stdout.split()[:2]
+        return int(w), int(h)
+    except ValueError:
+        return 0, 0
+
+
+def cmd_list():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    pins = {p["uid"]: p for p in load_pins()}
+    items, seen, keep = [], set(), set()
+    for cid, preview in history():
+        uid = uid_of(preview)
+        if uid in seen:
+            continue
+        try:
+            d = describe(cid, preview)
+        except (subprocess.CalledProcessError, OSError):
+            continue
+        seen.add(uid)
+        keep.add(Path(d.get("image") or CACHE / f"{cid}.txt").name)
+        items.append({"uid": uid, "id": int(cid), "pinned": uid in pins, **d})
+    # Pinned entries that left the history (cleared, or pushed out) still show, in their old place.
+    for uid, p in pins.items():
+        if uid not in seen:
+            items.append({"uid": uid, "id": p["id"], "pinned": True, **p["view"]})
+    items.sort(key=lambda i: -i["id"])
+    for f in CACHE.iterdir():
+        if f.name not in keep:
+            f.unlink(missing_ok=True)
+    json.dump(items, sys.stdout)
+
+
+def find(uid):
+    for cid, preview in history():
+        if uid_of(preview) == uid:
+            return cid, preview
+    return None, None
+
+
+def cmd_copy(uid):
+    cid, _ = find(uid)
+    if cid:
+        data = decode(cid)
+    else:
+        pin = next((p for p in load_pins() if p["uid"] == uid), None)
+        if not pin:
+            sys.exit(f"no entry {uid}")
+        data = (PINS / pin["file"]).read_bytes()
+    # Say what it is, so apps get a picture as a picture (not guessed, not as text).
+    mime = image_mime(data) or "text/plain;charset=utf-8"
+    # wl-copy forks into the background once it owns the clipboard, so this returns quickly.
+    subprocess.run(["wl-copy", "--type", mime], input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   start_new_session=True, timeout=5)
+
+
+# Linux input key codes.
+KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V = 29, 42, 47
+
+
+def cmd_paste(uid, mode):
+    cmd_copy(uid)
+    # Let the panel close and focus return to the app before the keys arrive.
+    time.sleep(0.22)
+    keys = [KEY_LEFTCTRL] + ([KEY_LEFTSHIFT] if mode == "terminal" else []) + [KEY_V]
+    seq = [f"{k}:1" for k in keys] + [f"{k}:0" for k in reversed(keys)]
+    subprocess.run(["ydotool", "key", "-d", "12", *seq], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def cmd_pin(uid):
+    pins = load_pins()
+    if any(p["uid"] == uid for p in pins):
+        return
+    cid, preview = find(uid)
+    if not cid:
+        sys.exit(f"no entry {uid}")
+    view = describe(cid, preview)
+    PINS.mkdir(parents=True, exist_ok=True)
+    (PINS / f"{uid}.bin").write_bytes(decode(cid))
+    if view["kind"] == "image":
+        ext = Path(view["image"]).suffix
+        (PINS / f"{uid}{ext}").write_bytes(Path(view["image"]).read_bytes())
+        view["image"] = str(PINS / f"{uid}{ext}")
+    pins.append({"uid": uid, "id": int(cid), "file": f"{uid}.bin", "view": view})
+    save_pins(pins)
+
+
+def cmd_unpin(uid):
+    pins = load_pins()
+    for p in pins:
+        if p["uid"] == uid:
+            for f in PINS.glob(f"{uid}.*"):
+                f.unlink(missing_ok=True)
+    save_pins([p for p in pins if p["uid"] != uid])
+
+
+def cmd_delete(uid):
+    cmd_unpin(uid)
+    cid, preview = find(uid)
+    if cid:
+        cliphist("delete", data=f"{cid}\t{preview}\n".encode())
+
+
+def cmd_clear():
+    cliphist("wipe")
+    for f in CACHE.glob("*"):
+        f.unlink(missing_ok=True)
+
+
+def main():
+    a = sys.argv[1:]
+    cmds = {"copy": cmd_copy, "pin": cmd_pin, "unpin": cmd_unpin, "delete": cmd_delete}
+    if a == ["list"]:
+        cmd_list()
+    elif a == ["clear"]:
+        cmd_clear()
+    elif len(a) == 3 and a[0] == "paste":
+        cmd_paste(a[1], a[2])
+    elif len(a) == 2 and a[0] in cmds:
+        cmds[a[0]](a[1])
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

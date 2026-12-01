@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Authors": [{ "Name": "Obelisk" }],
+        "Description": "Obelisk-style switcher: live window previews on a dark card",
+        "Id": "obelisk",
+        "License": "GPL",
+        "Name": "Obelisk"
+    },
+    "X-Plasma-API": "declarativeappletscript"
+}

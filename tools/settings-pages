@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Print System Settings pages as JSON: [{id, keywords}] (kcm_*.desktop, hidden from app menus)."""
+import glob
+import json
+import os
+
+dirs = [os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"]
+seen, out = set(), []
+for d in dirs:
+    for path in sorted(glob.glob(os.path.join(d, "kcm_*.desktop"))):
+        pid = os.path.basename(path)[:-len(".desktop")]
+        if pid in seen:
+            continue
+        seen.add(pid)
+        kw = []
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                section = ""
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("["):
+                        section = line
+                    elif section == "[Desktop Entry]" and (line.startswith("Keywords=") or line.startswith("X-KDE-Keywords=")):
+                        kw += [k.strip() for k in line.split("=", 1)[1].replace(",", ";").split(";") if k.strip()]
+        except OSError:
+            continue
+        out.append({"id": pid, "keywords": kw})
+print(json.dumps(out))

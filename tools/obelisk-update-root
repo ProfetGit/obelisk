@@ -1,0 +1,203 @@
+#!/usr/bin/python3 -I
+"""Root half of the Obelisk updater. Run only through pkexec by tools/obelisk-updates.
+
+Takes no free-form arguments: every command it runs is fixed here.
+
+  run [--snapshot] [--keep N] [--flatpak]
+      1. read-only btrfs snapshot of / (optional), old ones pruned to N
+      2. sync a private copy of the package databases (the real ones stay
+         untouched, so cancelling here leaves the system exactly as it was)
+      3. update the keyrings first if they are outdated
+      4. download every update into the pacman cache       (cancellable)
+      5. pacman -Syu from the cache                         (not cancellable)
+      6. flatpak update of the system installation (optional)
+  clean-cache  keep 1 old version of installed packages, none of removed ones
+
+Markers for the user side are lines starting with "@@ ". Everything else is
+raw tool output. A line "cancel" on stdin stops the run while it is still
+cancellable. Losing stdout (shell restarted) never stops an install.
+"""
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+PACMAN = ["pacman", "--noconfirm", "--noprogressbar", "--color", "never"]
+SNAPDIR = "/.obelisk-snapshots"
+KEYRINGS = ["archlinux-keyring", "cachyos-keyring"]
+
+out_ok = True
+cancel = threading.Event()
+cancellable = threading.Event()
+child = None
+
+
+def say(line):
+    global out_ok
+    if not out_ok:
+        return
+    try:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError):
+        out_ok = False
+
+
+def mark(*parts):
+    say("@@ " + " ".join(str(p) for p in parts))
+
+
+def watch_stdin():
+    try:
+        for line in sys.stdin:
+            if line.strip() == "cancel":
+                cancel.set()
+                if cancellable.is_set() and child and child.poll() is None:
+                    child.send_signal(signal.SIGINT)
+    except Exception:
+        pass
+
+
+def run(cmd, may_cancel=False):
+    """Run a command, stream its output, return its exit code."""
+    global child
+    if may_cancel:
+        cancellable.set()
+        if cancel.is_set():
+            return 130
+    else:
+        cancellable.clear()
+    # SIGINT is ignored here (and so inherited); give it back to cancellable children.
+    reset = (lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)) if may_cancel else None
+    child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, text=True, errors="replace", preexec_fn=reset)
+    for line in child.stdout:
+        say(line.rstrip("\n"))
+    code = child.wait()
+    cancellable.clear()
+    return 130 if (may_cancel and cancel.is_set()) else code
+
+
+def snapshot(keep):
+    if subprocess.run(["findmnt", "-no", "FSTYPE", "/"], capture_output=True, text=True).stdout.strip() != "btrfs":
+        mark("snapshot", "skipped", "not-btrfs")
+        return
+    os.makedirs(SNAPDIR, mode=0o700, exist_ok=True)
+    name = time.strftime("pre-update-%Y-%m-%d_%H%M%S")
+    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", "/", f"{SNAPDIR}/{name}"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        say(r.stdout + r.stderr)
+        mark("snapshot", "failed")
+        return
+    mark("snapshot", "made", f"{SNAPDIR}/{name}")
+    old = sorted(d for d in os.listdir(SNAPDIR) if d.startswith("pre-update-"))
+    for d in old[:-keep] if keep > 0 else []:
+        subprocess.run(["btrfs", "subvolume", "delete", f"{SNAPDIR}/{d}"], capture_output=True)
+        mark("snapshot", "pruned", d)
+
+
+def cmd_run(args):
+    snap = "--snapshot" in args
+    flat = "--flatpak" in args
+    keep = 3
+    if "--keep" in args:
+        keep = max(1, min(10, int(args[args.index("--keep") + 1])))
+
+    if os.path.exists("/var/lib/pacman/db.lck"):
+        mark("error", "locked")
+        return 3
+
+    if snap:
+        mark("phase", "snapshot")
+        snapshot(keep)
+
+    # Private database copy: syncing it does not touch /var/lib/pacman/sync.
+    mark("phase", "sync")
+    tmp = tempfile.mkdtemp(prefix="obelisk-update-")
+    # pacman downloads as the sandbox user (DownloadUser = alpm): it must be able to enter.
+    os.chmod(tmp, 0o755)
+    try:
+        shutil.copytree("/var/lib/pacman/sync", f"{tmp}/sync", symlinks=True)
+        os.symlink("/var/lib/pacman/local", f"{tmp}/local")
+        db = ["--dbpath", tmp, "--logfile", "/dev/null"]
+        code = run(PACMAN + ["-Sy"] + db, may_cancel=True)
+        if code:
+            mark("failed" if code != 130 else "cancelled", "sync", code)
+            return code
+
+        outdated = subprocess.run(["pacman", "-Qqu"] + db + KEYRINGS, capture_output=True, text=True).stdout.split()
+        if outdated:
+            mark("phase", "keyring", " ".join(outdated))
+            code = run(PACMAN + ["-S", "--needed"] + db + outdated)
+            if code:
+                mark("failed", "keyring", code)
+                return code
+
+        urls = subprocess.run(["pacman", "-Sup", "--print-format", "%l"] + db, capture_output=True, text=True).stdout.split()
+        total = sum(1 for u in urls if not os.path.exists("/var/cache/pacman/pkg/" + os.path.basename(u)))
+        mark("phase", "download", total)
+        code = run(PACMAN + ["-Suw"] + db, may_cancel=True)
+        if code:
+            mark("failed" if code != 130 else "cancelled", "download", code)
+            return code
+    finally:
+        # Drop the link to the real local db first, so cleanup can never reach it.
+        try:
+            os.unlink(f"{tmp}/local")
+        except OSError:
+            pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    # Point of no return. Nothing below listens to cancel.
+    if cancel.is_set():
+        mark("cancelled", "download", 130)
+        return 130
+    mark("phase", "install")
+    code = run(PACMAN + ["-Syu"])
+    if code:
+        mark("failed", "install", code)
+        return code
+
+    if flat and shutil.which("flatpak"):
+        mark("phase", "flatpak-system")
+        code = run(["flatpak", "update", "--system", "-y", "--noninteractive"])
+        if code:
+            mark("warning", "flatpak-system", code)
+
+    mark("done", 0)
+    return 0
+
+
+def cmd_clean():
+    mark("phase", "clean")
+    a = run(["paccache", "-rk1"])
+    b = run(["paccache", "-ruk0"])
+    mark("done", a or b)
+    return a or b
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    if os.geteuid() != 0:
+        print("must run as root (through pkexec)", file=sys.stderr)
+        return 2
+    os.environ.update(LC_ALL="C", LANG="C")
+    threading.Thread(target=watch_stdin, daemon=True).start()
+    args = sys.argv[1:]
+    if args[:1] == ["run"]:
+        return cmd_run(args[1:])
+    if args[:1] == ["clean-cache"]:
+        return cmd_clean()
+    print("usage: obelisk-update-root run [--snapshot] [--keep N] [--flatpak] | clean-cache", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

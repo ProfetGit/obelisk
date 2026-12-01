@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+import json
+import sys
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+NAME = "org.obelisk.Shell"
+PATH = "/org/obelisk/Shell"
+
+
+def emit(*parts):
+    sys.stdout.write(" ".join(parts) + "\n")
+    sys.stdout.flush()
+
+
+class Shell(dbus.service.Object):
+    @dbus.service.method(NAME, in_signature="s")
+    def Toggle(self, name):
+        emit("toggle", str(name))
+
+    @dbus.service.method(NAME, in_signature="ss")
+    def Command(self, name, arg):
+        emit(str(name), str(arg))
+
+    @dbus.service.method(NAME)
+    def Launcher(self):
+        emit("toggle", "launcher")
+
+    @dbus.service.method(NAME)
+    def ControlCenter(self):
+        emit("toggle", "control")
+
+    @dbus.service.method(NAME)
+    def Clipboard(self):
+        emit("toggle", "clipboard")
+
+    @dbus.service.method(NAME)
+    def Power(self):
+        emit("toggle", "power")
+
+    @dbus.service.method(NAME, out_signature="s")
+    def Ping(self):
+        return "pong"
+
+
+def main():
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    loop = GLib.MainLoop()
+    flags = dbus.bus.NAME_FLAG_ALLOW_REPLACEMENT | dbus.bus.NAME_FLAG_REPLACE_EXISTING | dbus.bus.NAME_FLAG_DO_NOT_QUEUE
+    if bus.request_name(NAME, flags) not in (dbus.bus.REQUEST_NAME_REPLY_PRIMARY_OWNER, dbus.bus.REQUEST_NAME_REPLY_ALREADY_OWNER):
+        sys.exit(1)
+    bus.add_signal_receiver(lambda n: n == NAME and loop.quit(), "NameLost", "org.freedesktop.DBus")
+    Shell(bus, PATH)
+
+    # Unread counts / progress / urgency that apps publish for docks
+    # (Unity LauncherEntry API, also used by KDE and Electron apps).
+    def launcher_entry(app_uri, props):
+        out = {"app": str(app_uri)}
+        for k, v in props.items():
+            if isinstance(v, dbus.Boolean):
+                out[str(k)] = bool(v)
+            elif isinstance(v, (dbus.Int32, dbus.Int64, dbus.UInt32, dbus.UInt64, dbus.Int16, dbus.UInt16, dbus.Byte)):
+                out[str(k)] = int(v)
+            elif isinstance(v, dbus.Double):
+                out[str(k)] = float(v)
+        emit("badge", json.dumps(out, separators=(",", ":")))
+
+    bus.add_signal_receiver(launcher_entry, "Update", "com.canonical.Unity.LauncherEntry")
+    loop.run()
+
+
+if __name__ == "__main__":
+    main()
