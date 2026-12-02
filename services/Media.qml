@@ -53,6 +53,50 @@ Singleton {
         else if (what === "pause") active.pause();
         osd();
     }
+    // Start listening from nothing: Cadence starts quietly in the tray, and once
+    // YouTube Music has loaded the last queue it is told to play. If no track
+    // turns up (empty queue, sign-in), its window opens instead.
+    readonly property MprisPlayer cadence: {
+        for (const p of players) if (isCadence(p)) return p;
+        return null;
+    }
+    property bool starting: false
+    property real _startedAt: 0
+    property bool _launched: false
+    function startListening() {
+        if (starting) return;
+        if (cadence && (cadence.trackTitle || "") !== "") { Quickshell.execDetached(["cadence", "ctl", "play"]); return; }
+        starting = true;
+        _startedAt = Date.now();
+        _launched = !cadence;
+        _playSent = 0;
+        if (cadence) Quickshell.execDetached(["cadence", "ctl", "play"]);
+        else Quickshell.execDetached(["cadence", "--hidden"]);
+        startWatch.restart();
+    }
+    function openCadence() { Quickshell.execDetached(["cadence"]); }
+    property real _playSent: 0
+    Timer {
+        id: startWatch
+        interval: 400
+        repeat: true
+        onTriggered: {
+            const c = root.cadence;
+            const now = Date.now();
+            const hasTrack = !!c && (c.trackTitle || "") !== "";
+            if (hasTrack && c.isPlaying) { root.starting = false; stop(); return; }
+            if (hasTrack && now - root._playSent > 1500) {
+                root._playSent = now;
+                Quickshell.execDetached(["cadence", "ctl", "play"]);
+            }
+            if (now - root._startedAt > (root._launched ? 40000 : 8000)) {
+                root.starting = false;
+                stop();
+                if (!hasTrack) root.openCadence();
+            }
+        }
+    }
+
     function next() { active?.next(); }
     function previous() { active?.previous(); }
     function raise() { if (active?.canRaise) active.raise(); }

@@ -388,7 +388,7 @@ Singleton {
         if (item.kind === "app") { bump(item.key); item.entry.execute(); }
         else if (item.kind === "game") { bump(item.key); Quickshell.execDetached(["steam", "steam://rungameid/" + item.game.id]); }
         else if (item.kind === "file") {
-            if (alt) Quickshell.execDetached(["dolphin", "--select", item.path]);
+            if (alt) Quickshell.execDetached(["obelisk-files", "--select", item.path]);
             else Quickshell.execDetached(["xdg-open", item.path]);
         } else if (item.kind === "calc") Quickshell.execDetached(["wl-copy", "--", item.name]);
         else if (item.kind === "setting") item.entry.execute();

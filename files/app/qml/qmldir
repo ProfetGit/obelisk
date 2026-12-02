@@ -1,0 +1,41 @@
+module ObeliskFilesUi
+Anim 1.0 Anim.qml
+AnimEnter 1.0 AnimEnter.qml
+AnimInOut 1.0 AnimInOut.qml
+Breadcrumb 1.0 Breadcrumb.qml
+Button 1.0 Button.qml
+CAnim 1.0 CAnim.qml
+ConfirmSheet 1.0 ConfirmSheet.qml
+ConflictSheet 1.0 ConflictSheet.qml
+ContentView 1.0 ContentView.qml
+EmptyState 1.0 EmptyState.qml
+FileIcon 1.0 FileIcon.qml
+FilesWindow 1.0 FilesWindow.qml
+GridTile 1.0 GridTile.qml
+Header 1.0 Header.qml
+HoverAnim 1.0 HoverAnim.qml
+HoverColor 1.0 HoverColor.qml
+Icon 1.0 Icon.qml
+IconButton 1.0 IconButton.qml
+singleton Icons 1.0 Icons.qml
+ListHeader 1.0 ListHeader.qml
+ListRow 1.0 ListRow.qml
+MenuCard 1.0 MenuCard.qml
+MenuLayer 1.0 MenuLayer.qml
+PickerBar 1.0 PickerBar.qml
+ProgressIsland 1.0 ProgressIsland.qml
+PropertiesSheet 1.0 PropertiesSheet.qml
+Scrollbar 1.0 Scrollbar.qml
+SearchField 1.0 SearchField.qml
+Sheet 1.0 Sheet.qml
+Sidebar 1.0 Sidebar.qml
+SidebarRow 1.0 SidebarRow.qml
+Slider 1.0 Slider.qml
+SnapAnim 1.0 SnapAnim.qml
+StatusBar 1.0 StatusBar.qml
+StyledText 1.0 StyledText.qml
+singleton Theme 1.0 Theme.qml
+Tip 1.0 Tip.qml
+Toast 1.0 Toast.qml
+MoveArea 1.0 MoveArea.qml
+WindowButtons 1.0 WindowButtons.qml

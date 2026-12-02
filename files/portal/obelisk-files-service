@@ -1,0 +1,285 @@
+#!/usr/bin/python3
+import json
+import os
+import signal
+import sys
+import time
+from urllib.parse import unquote, urlparse
+
+import dbus
+import dbus.mainloop.glib
+import dbus.service
+from gi.repository import Gio, GLib
+
+try:
+    from gi.repository import GLibUnix
+    unix_signal_add = GLibUnix.signal_add
+except ImportError:
+    unix_signal_add = GLib.unix_signal_add
+
+PORTAL_NAME = "org.freedesktop.impl.portal.desktop.obelisk"
+FM_NAME = "org.freedesktop.FileManager1"
+PORTAL_PATH = "/org/freedesktop/portal/desktop"
+FM_PATH = "/org/freedesktop/FileManager1"
+IDLE_SECONDS = int(os.environ.get("OBELISK_FILES_IDLE", "300"))
+
+
+def app_path():
+    return os.environ.get("OBELISK_FILES_APP") or os.path.expanduser("~/.local/bin/obelisk-files")
+
+
+def log(*a):
+    print("obelisk-files-service:", *a, file=sys.stderr, flush=True)
+
+
+class Idle:
+    def __init__(self, loop):
+        self.loop = loop
+        self.busy = 0
+        self.last = time.monotonic()
+        GLib.timeout_add_seconds(max(1, min(15, IDLE_SECONDS // 2)), self.check)
+
+    def touch(self):
+        self.last = time.monotonic()
+
+    def check(self):
+        if self.busy == 0 and time.monotonic() - self.last >= IDLE_SECONDS:
+            log("idle, exiting")
+            self.loop.quit()
+            return False
+        return True
+
+
+def plain(v):
+    if isinstance(v, (dbus.Array, list, tuple, dbus.Struct)):
+        return [plain(x) for x in v]
+    if isinstance(v, (dbus.Boolean, bool)):
+        return bool(v)
+    if isinstance(v, (dbus.Byte, dbus.UInt16, dbus.UInt32, dbus.UInt64, dbus.Int16, dbus.Int32, dbus.Int64, int)):
+        return int(v)
+    if isinstance(v, dbus.Double):
+        return float(v)
+    return str(v)
+
+
+def path_arg(v):
+    raw = bytes(bytearray(v))
+    return os.fsdecode(raw.rstrip(b"\0"))
+
+
+def to_path(uri):
+    uri = str(uri)
+    if uri.startswith("file://"):
+        return unquote(urlparse(uri).path)
+    return uri
+
+
+def pick_argv(kind, title, options):
+    argv = [app_path(), "--pick", kind]
+    if options.get("multiple"):
+        argv.append("--multiple")
+    if options.get("directory"):
+        argv.append("--directory")
+    if title:
+        argv += ["--title", str(title)]
+    if options.get("accept_label"):
+        argv += ["--accept-label", str(options["accept_label"])]
+    if "filters" in options:
+        argv += ["--filters", json.dumps(plain(options["filters"]))]
+    if "current_filter" in options:
+        argv += ["--current-filter", json.dumps(plain(options["current_filter"]))]
+    if options.get("current_name"):
+        argv += ["--current-name", str(options["current_name"])]
+    if "current_folder" in options:
+        argv += ["--current-folder", path_arg(options["current_folder"])]
+    if "current_file" in options:
+        argv += ["--current-file", path_arg(options["current_file"])]
+    if "files" in options:
+        names = [path_arg(f) for f in options["files"]]
+        argv += ["--files", json.dumps(names)]
+    return argv
+
+
+def filter_variant(f):
+    name, rules = f
+    return dbus.Struct(
+        (dbus.String(name),
+         dbus.Array([dbus.Struct((dbus.UInt32(int(k)), dbus.String(p)), signature="us") for k, p in rules],
+                    signature="(us)")),
+        signature="sa(us)",
+    )
+
+
+class Request(dbus.service.Object):
+    def __init__(self, bus, handle):
+        super().__init__(bus, handle)
+        self.proc = None
+        self.closed = False
+
+    @dbus.service.method("org.freedesktop.impl.portal.Request", in_signature="", out_signature="")
+    def Close(self):
+        self.closed = True
+        if self.proc is not None:
+            try:
+                self.proc.send_signal(signal.SIGTERM)
+            except Exception as e:
+                log("close failed", e)
+
+
+class FileChooser(dbus.service.Object):
+    def __init__(self, bus, idle):
+        super().__init__(bus, PORTAL_PATH)
+        self.bus = bus
+        self.idle = idle
+
+    def run(self, kind, handle, title, options, reply, error):
+        self.idle.touch()
+        try:
+            argv = pick_argv(kind, title, options)
+            req = Request(self.bus, handle)
+        except Exception as e:
+            log("setup failed", e)
+            reply(dbus.UInt32(2), dbus.Dictionary({}, signature="sv"))
+            return
+
+        def done(response, results):
+            self.idle.busy -= 1
+            self.idle.touch()
+            try:
+                req.remove_from_connection()
+            except Exception:
+                pass
+            reply(dbus.UInt32(response), dbus.Dictionary(results, signature="sv"))
+
+        try:
+            proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE)
+        except Exception as e:
+            log("spawn failed", argv[0], e)
+            try:
+                req.remove_from_connection()
+            except Exception:
+                pass
+            reply(dbus.UInt32(2), dbus.Dictionary({}, signature="sv"))
+            return
+        req.proc = proc
+        self.idle.busy += 1
+
+        def finished(p, res):
+            try:
+                _, out, _ = p.communicate_utf8_finish(res)
+            except Exception as e:
+                log("read failed", e)
+                done(2, {})
+                return
+            if p.get_if_exited() and p.get_exit_status() == 0:
+                try:
+                    data = json.loads((out or "").strip().splitlines()[-1])
+                    uris = [str(u) for u in data["uris"]]
+                except Exception as e:
+                    log("bad picker output", e, repr(out))
+                    done(2, {})
+                    return
+                results = {"uris": dbus.Array(uris, signature="s")}
+                cf = data.get("current_filter")
+                if cf:
+                    try:
+                        results["current_filter"] = filter_variant(cf)
+                    except Exception as e:
+                        log("bad current_filter", e)
+                done(0, results)
+            elif req.closed or (p.get_if_exited() and p.get_exit_status() == 1):
+                done(1, {})
+            else:
+                log("picker failed", argv)
+                done(2, {})
+
+        proc.communicate_utf8_async(None, None, finished)
+
+    @dbus.service.method("org.freedesktop.impl.portal.FileChooser", in_signature="osssa{sv}",
+                         out_signature="ua{sv}", async_callbacks=("reply", "error"))
+    def OpenFile(self, handle, app_id, parent_window, title, options, reply, error):
+        self.run("open", handle, title, options, reply, error)
+
+    @dbus.service.method("org.freedesktop.impl.portal.FileChooser", in_signature="osssa{sv}",
+                         out_signature="ua{sv}", async_callbacks=("reply", "error"))
+    def SaveFile(self, handle, app_id, parent_window, title, options, reply, error):
+        self.run("save", handle, title, options, reply, error)
+
+    @dbus.service.method("org.freedesktop.impl.portal.FileChooser", in_signature="osssa{sv}",
+                         out_signature="ua{sv}", async_callbacks=("reply", "error"))
+    def SaveFiles(self, handle, app_id, parent_window, title, options, reply, error):
+        self.run("save-files", handle, title, options, reply, error)
+
+
+class FileManager(dbus.service.Object):
+    def __init__(self, bus, idle):
+        super().__init__(bus, FM_PATH)
+        self.idle = idle
+
+    def launch(self, argv, startup_id):
+        self.idle.touch()
+        launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+        if startup_id:
+            launcher.setenv("XDG_ACTIVATION_TOKEN", str(startup_id), True)
+            launcher.setenv("DESKTOP_STARTUP_ID", str(startup_id), True)
+        try:
+            proc = launcher.spawnv(argv)
+        except Exception as e:
+            log("spawn failed", argv, e)
+            return
+        self.idle.busy += 1
+
+        def reaped(p, res):
+            try:
+                p.wait_finish(res)
+            except Exception:
+                pass
+            self.idle.busy -= 1
+            self.idle.touch()
+
+        proc.wait_async(None, reaped)
+
+    @dbus.service.method("org.freedesktop.FileManager1", in_signature="ass", out_signature="")
+    def ShowFolders(self, uris, startup_id):
+        self.launch([app_path()] + [str(u) for u in uris], startup_id)
+
+    @dbus.service.method("org.freedesktop.FileManager1", in_signature="ass", out_signature="")
+    def ShowItems(self, uris, startup_id):
+        argv = [app_path()]
+        for u in uris:
+            argv += ["--select", to_path(u)]
+        self.launch(argv, startup_id)
+
+    @dbus.service.method("org.freedesktop.FileManager1", in_signature="ass", out_signature="")
+    def ShowItemProperties(self, uris, startup_id):
+        for u in uris:
+            self.launch([app_path(), "--properties", to_path(u)], startup_id)
+
+
+def main():
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    loop = GLib.MainLoop()
+    idle = Idle(loop)
+    names = []
+    for name in (PORTAL_NAME, FM_NAME):
+        try:
+            names.append(dbus.service.BusName(name, bus, do_not_queue=True))
+        except dbus.exceptions.NameExistsException:
+            log("name already owned:", name)
+    if not any(n.get_name() == PORTAL_NAME for n in names) and not any(n.get_name() == FM_NAME for n in names):
+        sys.exit(1)
+    objs = []
+    held = {n.get_name() for n in names}
+    if PORTAL_NAME in held:
+        objs.append(FileChooser(bus, idle))
+    if FM_NAME in held:
+        objs.append(FileManager(bus, idle))
+    unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+    unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
+    log("ready:", ", ".join(sorted(held)))
+    loop.run()
+
+
+if __name__ == "__main__":
+    main()

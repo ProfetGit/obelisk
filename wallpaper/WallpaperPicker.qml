@@ -211,7 +211,7 @@ PanelWindow {
             if (a === "all") Wallpaper.set(it.path, "");
             else if (a.startsWith("screen:")) Wallpaper.set(it.path, a.slice(7));
             else if (a.startsWith("slides:")) Wallpaper.startSlideshow(Config.settings.wallpaperSlideshow || 30, a.slice(7));
-            else if (a === "reveal") { Ui.close(); Quickshell.execDetached(["dolphin", "--select", it.path]); }
+            else if (a === "reveal") { Ui.close(); Quickshell.execDetached(["obelisk-files", "--select", it.path]); }
             else if (a === "forget") Config.settings.wallpaperRecent = Array.from(Config.settings.wallpaperRecent || []).filter(r => r.path !== it.path);
         } else if (menuKind === "fit") {
             Config.settings.wallpaperFit = a;

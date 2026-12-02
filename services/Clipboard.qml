@@ -72,8 +72,8 @@ Singleton {
     }
     Timer { id: keyRestart; interval: 5000; onTriggered: keyDaemon.running = Config.settings.clipAutoPaste }
 
-    // One watcher; tools/clip-store decides per copy: text stays text, any picture is
-    // stored as PNG (cliphist mistakes WebP and friends for text).
+    // tools/clip-store decides per copy: text stays text, any picture is stored as PNG
+    // (cliphist mistakes WebP and friends for text); PNGs come from the second watcher.
     Process {
         id: watcher
         running: true
@@ -81,5 +81,13 @@ Singleton {
         onRunningChanged: if (!running) watchRestart.start()
     }
     Timer { id: watchRestart; interval: 2000; onTriggered: watcher.running = true }
+    // Pictures straight from the copy: screenshot tools quit right after copying.
+    Process {
+        id: pngWatcher
+        running: true
+        command: ["wl-paste", "--type", "image/png", "--watch", root.storeTool, "png"]
+        onRunningChanged: if (!running) pngRestart.start()
+    }
+    Timer { id: pngRestart; interval: 2000; onTriggered: pngWatcher.running = true }
     readonly property string storeTool: Quickshell.shellDir + "/tools/clip-store"
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Widgets
 import qs.theme
 import qs.services
@@ -6,9 +7,13 @@ import qs.components
 
 Island {
     id: root
-    shown: Media.present && Config.settings.islandMusic
-    padding: 5
-    rightPadding: controls.implicitWidth > 0 ? 4 : 12
+    // Nothing playing: a quiet "Play music" island that starts Cadence.
+    readonly property bool idle: !Media.present
+    readonly property bool hasCadence: DesktopEntries.byId("cadence") !== null
+    shown: Config.settings.islandMusic && (Media.present || hasCadence)
+    padding: idle ? 6 : 5
+    rightPadding: idle ? 12 : controls.implicitWidth > 0 ? 4 : 12
+    lit: idle && idleMouse.containsMouse
     spacing: 9
 
     property bool compact: false
@@ -24,21 +29,71 @@ Island {
 
     HoverHandler { id: hover }
 
-    overlay: Rectangle {
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.radius.md
-        anchors.bottomMargin: 1
-        height: 2
-        radius: 1
-        color: Theme.color.accent
-        opacity: Media.playing ? 0.9 : 0.35
-        width: (root.width - Theme.radius.md * 2) * Media.progress
-        Behavior on width { NumberAnimation { duration: 1000; easing.type: Easing.Linear } }
-        Behavior on opacity { Anim {} }
+    overlay: [
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.radius.md
+            anchors.bottomMargin: 1
+            height: 2
+            radius: 1
+            color: Theme.color.accent
+            visible: !root.idle
+            opacity: Media.playing ? 0.9 : 0.35
+            width: (root.width - Theme.radius.md * 2) * Media.progress
+            Behavior on width { NumberAnimation { duration: 1000; easing.type: Easing.Linear } }
+            Behavior on opacity { Anim {} }
+        },
+        // Idle: click starts listening, right-click opens Cadence.
+        MouseArea {
+            id: idleMouse
+            anchors.fill: parent
+            enabled: root.idle
+            visible: root.idle
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: m => { if (m.button === Qt.RightButton) Media.openCadence(); else Media.startListening(); }
+            Tooltip { text: "Click to play your last queue  ·  Right-click opens Cadence"; show: idleMouse.containsMouse && !Media.starting }
+        }
+    ]
+
+    Row {
+        id: idleRow
+        visible: root.idle
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 9
+
+        Item {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 22
+            height: 22
+            IconImage {
+                id: cadenceIcon
+                anchors.centerIn: parent
+                implicitSize: 18
+                source: Quickshell.iconPath("cadence", "audio-x-generic")
+                scale: idleMouse.pressed ? 0.86 : 1
+                Behavior on scale { Anim { duration: Theme.anim.fast } }
+                SequentialAnimation on opacity {
+                    running: Media.starting
+                    loops: Animation.Infinite
+                    onRunningChanged: if (!running) cadenceIcon.opacity = 1
+                    NumberAnimation { to: 0.35; duration: 600; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 600; easing.type: Easing.InOutSine }
+                }
+            }
+        }
+        FadeText {
+            anchors.verticalCenter: parent.verticalCenter
+            value: Media.starting ? "Starting Cadence…" : "Play music"
+            font.weight: Font.Medium
+            color: idleMouse.containsMouse ? Theme.color.text : Theme.color.textDim
+        }
     }
 
     ClippingRectangle {
+        visible: !root.idle
         anchors.verticalCenter: parent.verticalCenter
         width: 24
         height: 24
@@ -65,6 +120,7 @@ Island {
     }
 
     Row {
+        visible: !root.idle
         anchors.verticalCenter: parent.verticalCenter
         spacing: 0
 

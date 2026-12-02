@@ -1,0 +1,20 @@
+[Desktop Entry]
+X-KDE-Shortcuts=Meta+E
+Type=Application
+Version=1.0
+Name=Files
+GenericName=File Manager
+Comment=Browse and manage files and folders
+Icon=system-file-manager
+Exec=obelisk-files %U
+Terminal=false
+MimeType=inode/directory;
+Categories=System;FileManager;Utility;Core;
+StartupNotify=true
+StartupWMClass=obelisk-files
+Keywords=files;explorer;folder;directory;file manager;nautilus;dolphin;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=obelisk-files

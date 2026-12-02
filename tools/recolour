@@ -14,6 +14,9 @@ highlight colour, so they get a darker shade of the same hue ("deep").
              regenerates, reloads live).
   Alacritty: cursor, selection, search and hint highlights only; the 16 text
              colours stay. Alacritty reloads its config by itself.
+  Shell:     the accent in the starship prompt, fish colours, fzf/less/eza and
+             the fastfetch obelisk's cap (new terminals pick it up). The logo itself
+             is drawn by tools/art/obelisk-logo.py.
 Backups of every file are in ~/Projects/Ricing/backups/*.before-recolour.
 """
 import colorsys, json, os, re, shutil, subprocess, sys
@@ -24,6 +27,10 @@ BACKUPS = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file_
 GTK = [os.path.join(HOME, ".config/gtk-3.0/gtk.css"), os.path.join(HOME, ".config/gtk-4.0/gtk.css")]
 ALACRITTY = os.path.join(HOME, ".config/alacritty/alacritty.toml")
 KDEGLOBALS = os.path.join(HOME, ".config/kdeglobals")
+STARSHIP = os.path.join(HOME, ".config/starship.toml")
+FISH = os.path.join(HOME, ".config/fish/config.fish")
+FASTFETCH = os.path.join(HOME, ".config/fastfetch/config.jsonc")
+DEFAULT_ACCENT = "#9aa0ad"
 
 
 def rgb(h):
@@ -119,6 +126,31 @@ def apply_alacritty(p):
     write_atomic(ALACRITTY, t)
 
 
+def apply_shell(accent):
+    hx = accent.lstrip("#").lower()
+    rgbs = ";".join(str(round(v * 255)) for v in rgb(accent))
+    edits = {
+        STARSHIP: [(r'^(accent\s*=\s*)"#[0-9a-fA-F]{6}"', r'\g<1>"#' + hx + '"')],
+        FASTFETCH: [(r'("(?:3|keys)": "(?:1;)?38;2;)\d+;\d+;\d+', r"\g<1>" + rgbs),
+                    (r'("keyColor": "1;38;2;)\d+;\d+;\d+', r"\g<1>" + rgbs),
+                    (r'("6": "38;2;14;14;16;48;2;)\d+;\d+;\d+', r"\g<1>" + rgbs)],
+        FISH: [(r"^(set -g fish_color_(?:keyword|operator|host)\s+)[0-9a-fA-F]{6}", r"\g<1>" + hx),
+               (r"\b((?:spinner|hl|marker|prompt):#)[0-9a-fA-F]{6}", r"\g<1>" + hx),
+               (r"(LESS_TERMCAP_us \(printf \"\\e\[3;38;2;)\d+;\d+;\d+", r"\g<1>" + rgbs),
+               (r"(LESS_TERMCAP_so \(printf \"\\e\[1;38;2;14;14;16;48;2;)\d+;\d+;\d+", r"\g<1>" + rgbs),
+               (r"(:di=1;38;2;)\d+;\d+;\d+", r"\g<1>" + rgbs)],
+    }
+    for path, subs in edits.items():
+        if not os.path.exists(path):
+            continue
+        t = open(path).read()
+        n = t
+        for pat, rep in subs:
+            n = re.sub(pat, rep, n, flags=re.M)
+        if n != t:
+            write_atomic(path, n)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "show"
     if cmd == "apply" and len(argv) > 2 and re.fullmatch(r"#?[0-9a-fA-F]{6}", argv[2]):
@@ -135,6 +167,7 @@ def main(argv):
         apply_kde(p)
         apply_gtk(p)
         apply_alacritty(p)
+        apply_shell(p["accent"])
         with open(STATE + ".tmp", "w") as f:
             json.dump(p, f)
         os.replace(STATE + ".tmp", STATE)
@@ -145,6 +178,7 @@ def main(argv):
             b = os.path.join(BACKUPS, path.replace(HOME + "/.config/", "").replace("/", "_") + ".before-recolour")
             if os.path.exists(b):
                 shutil.copy2(b, path)
+        apply_shell(DEFAULT_ACCENT)
         # kdeglobals holds much more than colours: only put the accent back.
         subprocess.run(["plasma-apply-colorscheme", "--accent-color", "#5c5c5c"], capture_output=True, timeout=30)
         for key in ("AccentColor", "LastUsedCustomAccentColor"):

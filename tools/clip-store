@@ -5,7 +5,15 @@
 - otherwise a picture (any image/*): stored as PNG, because cliphist only recognises
   PNG/JPEG/GIF/BMP and files anything else (WebP, AVIF, ...) as garbled text
 - password-manager copies (CLIPBOARD_STATE=sensitive) are skipped, a cleared clipboard too
+
+`clip-store png` runs under a second watcher, `wl-paste --type image/png --watch`, which
+hands over the picture the instant it is copied. Screenshot tools (Spectacle) copy and
+quit at once, so asking for the data afterwards finds an empty clipboard.
+
+When the clipboard goes empty because the app that copied quits, the newest history
+entry is put back (what Klipper did under Plasma), so a screenshot can still be pasted.
 """
+import time
 import os
 import subprocess
 import sys
@@ -25,16 +33,61 @@ def store(data):
         subprocess.run(["cliphist", "-max-items", MAX_ITEMS, "store"], input=data, timeout=10)
 
 
+def list_types():
+    r = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=5)
+    return [t.strip() for t in r.stdout.splitlines() if t.strip()] if r.returncode == 0 else []
+
+
+def restore_last():
+    # Let a store that is still running (the picture that was just copied) finish first,
+    # and only act if nothing new took the clipboard meanwhile.
+    time.sleep(0.6)
+    if list_types():
+        return
+    r = subprocess.run(["cliphist", "list"], capture_output=True, timeout=10)
+    line = r.stdout.split(b"\n", 1)[0]
+    if not line.strip():
+        return
+    data = subprocess.run(["cliphist", "decode"], input=line + b"\n", capture_output=True, timeout=10).stdout
+    if not data:
+        return
+    mime = "text/plain;charset=utf-8"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        mime = "image/png"
+    elif data[:3] == b"\xff\xd8\xff":
+        mime = "image/jpeg"
+    elif data[:6] in (b"GIF87a", b"GIF89a"):
+        mime = "image/gif"
+    elif data[:2] == b"BM":
+        mime = "image/bmp"
+    subprocess.run(["wl-copy", "--type", mime], input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   start_new_session=True, timeout=5)
+
+
+def main_png():
+    data = sys.stdin.buffer.read()
+    if os.environ.get("CLIPBOARD_STATE", "") != "data" or not data:
+        return
+    types = list_types()
+    # Text copies that also carry a picture (office apps) are the text watcher's job.
+    if "x-kde-passwordManagerHint" in types or any(t in types for t in TEXT_TYPES):
+        return
+    store(data)
+
+
 def main():
     # wl-paste hands us the content on stdin; we pick the type ourselves, so just drain it.
     try:
         sys.stdin.buffer.read()
     except Exception:
         pass
-    if os.environ.get("CLIPBOARD_STATE", "") in ("sensitive", "clear", "nil"):
+    state = os.environ.get("CLIPBOARD_STATE", "")
+    if state == "nil":
+        restore_last()
         return
-    r = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=5)
-    types = [t.strip() for t in r.stdout.splitlines() if t.strip()]
+    if state in ("sensitive", "clear"):
+        return
+    types = list_types()
     if not types or "x-kde-passwordManagerHint" in types:
         return
 
@@ -44,10 +97,8 @@ def main():
         return
 
     images = [t for t in types if t.startswith("image/")]
-    if not images:
-        return
-    if "image/png" in images:
-        store(paste("image/png"))
+    if not images or "image/png" in images:
+        # PNG pictures are stored by the png watcher straight from the copy.
         return
     mime = next((t for t in NATIVE if t in images), images[0])
     data = paste(mime)
@@ -64,4 +115,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main_png() if sys.argv[1:] == ["png"] else main()

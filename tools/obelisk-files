@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+export PYTHONPATH="$ROOT/files/app${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m obelisk_files "$@"
