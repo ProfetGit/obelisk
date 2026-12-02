@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Obelisk
+Description=Dark screen with the obelisk mark in a turning ring, matching the Obelisk desktop's welcome
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/obelisk
+ScriptFile=/usr/share/plymouth/themes/obelisk/obelisk.script

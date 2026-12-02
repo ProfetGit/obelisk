@@ -42,7 +42,7 @@ PanelWindow {
     }
     Timer { id: labelDisarm; interval: 250; onTriggered: if (!dock.anyIconHovered) dock.labelsArmed = false }
     readonly property bool idleDesktop: Tasks.activeAppId === "" && Ui.open === ""
-    readonly property bool wantShown: !GameMode.sleeping && (pointerIn || menuOpen || idleDesktop)
+    readonly property bool wantShown: !GameMode.sleeping && Welcome.done && (pointerIn || menuOpen || idleDesktop)
     property bool shown: false
 
     onWantShownChanged: {

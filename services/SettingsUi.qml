@@ -20,7 +20,7 @@ Singleton {
 
     // Factory values per page, for "Reset this page".
     readonly property var defaults: ({
-        look: { accentFromWallpaper: true, animSpeed: 1.0 },
+        look: { accentFromWallpaper: true, animSpeed: 1.0, welcome: true },
         wallpaper: { wallpaperFit: "fill", wallpaperMotion: true, wallpaperFps: 120, wallpaperSlideshow: 0 },
         panels: { islandMusic: true, islandStats: true, clock24h: true, clockSeconds: false, clockDate: true, dockHideDelay: 400, sleepWhenGaming: true },
         notifications: { dnd: false, dndUntil: 0, notifSound: true },

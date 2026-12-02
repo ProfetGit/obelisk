@@ -31,6 +31,8 @@ Singleton {
             property bool clock24h: true
             property bool clockSeconds: false
             property bool clockDate: true
+            // Welcome animation once per login.
+            property bool welcome: true
             property bool sleepWhenGaming: true
             property bool notifSound: true
             property bool dnd: false

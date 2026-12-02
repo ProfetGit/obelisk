@@ -68,7 +68,9 @@ PanelWindow {
     Component.onCompleted: dockCheck.start()
 
     property bool entered: false
-    Timer { running: true; interval: 60; onTriggered: bar.entered = true }
+    // After the welcome (once per login) the islands glide in; on a reload right away.
+    Timer { running: Welcome.done; interval: 60; onTriggered: bar.entered = true }
+    Connections { target: Welcome; function onDoneChanged() { if (!Welcome.done) bar.entered = false; } }
 
     Item {
         id: content

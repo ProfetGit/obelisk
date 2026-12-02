@@ -81,6 +81,11 @@ ShellRoot {
         SessionOverlay {}
     }
 
+    Variants {
+        model: Quickshell.screens
+        WelcomeOverlay {}
+    }
+
     Connections {
         target: Hub
         function onCommand(name, arg) {

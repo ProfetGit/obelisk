@@ -52,6 +52,7 @@ PanelWindow {
         ["Pick a colour", "look", "accent color colour custom theme tint highlight"],
         ["Animation speed", "look", "animations motion fast slow speed effects"],
         ["Matches the desktop", "look", "lock screen lockscreen"],
+        ["Welcome when you log in", "look", "startup start up boot login greeting intro splash animation"],
         ["How it fills the screen", "wallpaper", "background fit fill stretch center tile"],
         ["Let wallpapers move", "wallpaper", "background animated moving live motion"],
         ["Smoothness", "wallpaper", "fps frame rate smooth background"],

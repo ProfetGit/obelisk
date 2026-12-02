@@ -287,6 +287,29 @@ ColumnLayout {
     }
 
     Group {
+        title: "Starting up"
+        SettingRow {
+            title: "Welcome when you log in"
+            sub: "A short greeting while your apps open, then the desktop opens up from the middle. Any key or click skips it."
+            below: true
+            Row {
+                spacing: 10
+                Switch {
+                    anchors.verticalCenter: parent.verticalCenter
+                    checked: Config.settings.welcome
+                    onToggled: c => SettingsUi.set("welcome", c)
+                }
+                Chip {
+                    anchors.verticalCenter: parent.verticalCenter
+                    label: "Play it now"
+                    icon: "play"
+                    onClicked: { Ui.close(); Welcome.play(); }
+                }
+            }
+        }
+    }
+
+    Group {
         title: "Lock screen"
         SettingRow {
             title: "Matches the desktop"

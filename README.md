@@ -23,6 +23,7 @@ glides in and settles down, with no bounce.
 | **Wallpaper** | Pictures, GIFs, videos, or slowly moving generated scenes (GLSL). Picker with search, colour search, slideshow. The accent colour follows the wallpaper |
 | **Clipboard** | Meta+V history like Windows, with pictures and pinning |
 | **Windows** | KWin effect for calm open / close / minimize animations, plus an Alt+Tab switcher with live previews |
+| **Startup** | A matching boot screen, then a short welcome after you log in: a greeting while your apps open, and the desktop opens up from the middle |
 | **Lock screen** | Your wallpaper, a big clock, now playing; the password card rises in on any key |
 | **Settings** | Meta+, opens it. Search, accent colour, clock, dock, notifications, shortcuts, links to KDE's settings, and "About this computer" |
 

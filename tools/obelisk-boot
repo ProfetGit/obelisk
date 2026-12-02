@@ -1,0 +1,25 @@
+#!/bin/bash
+# Obelisk boot screen (Plymouth theme). Run with sudo.
+#   sudo obelisk-boot install   copy the theme, make it the default, rebuild the boot files
+#   sudo obelisk-boot off       back to the previous theme
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
+SRC="$(cd "$(dirname "$(readlink -f "$0")")/../boot/plymouth/obelisk" && pwd)"
+DEST=/usr/share/plymouth/themes/obelisk
+PREV=/usr/share/plymouth/themes/.obelisk-previous-theme
+case "${1:-}" in
+install)
+    cur=$(plymouth-set-default-theme)
+    [ "$cur" != obelisk ] && echo "$cur" > "$PREV"
+    install -d -m 755 "$DEST"
+    install -m 644 "$SRC"/obelisk.plymouth "$SRC"/obelisk.script "$SRC"/*.png "$DEST"/
+    plymouth-set-default-theme -R obelisk
+    echo "Obelisk boot screen installed (was: $cur). Shows at the next start."
+    ;;
+off)
+    prev=$(cat "$PREV" 2>/dev/null || echo minimal)
+    plymouth-set-default-theme -R "$prev"
+    echo "Boot screen back to: $prev"
+    ;;
+*) echo "usage: sudo obelisk-boot install|off" >&2; exit 2 ;;
+esac

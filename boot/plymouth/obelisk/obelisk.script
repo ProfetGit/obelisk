@@ -1,0 +1,70 @@
+# Obelisk boot screen: same colour, halo, ring and mark (same place: 42 % down)
+# as the desktop's welcome, so boot flows straight into it.
+Window.SetBackgroundTopColor(0.043, 0.043, 0.055);
+Window.SetBackgroundBottomColor(0.043, 0.043, 0.055);
+
+cx = Window.GetWidth() / 2;
+cy = Window.GetHeight() * 0.42;
+
+halo = Sprite(Image("halo.png"));
+halo.SetPosition(cx - 320, cy - 320, 0);
+halo.SetOpacity(0);
+
+track = Sprite(Image("track.png"));
+track.SetPosition(cx - 64, cy - 64, 1);
+track.SetOpacity(0);
+
+arc_image = Image("arc.png");
+arc = Sprite(arc_image);
+arc.SetPosition(cx - 64, cy - 64, 2);
+arc.SetOpacity(0);
+
+mark = Sprite(Image("mark.png"));
+mark.SetPosition(cx - 12, cy - 28 + 10, 3);
+mark.SetOpacity(0);
+
+t = 0;
+angle = 0;
+fun refresh() {
+    t++;
+    # fade + rise in over the first ~0.8 s (50 refreshes a second)
+    k = Math.Min(t / 40, 1);
+    e = 1 - (1 - k) * (1 - k) * (1 - k);
+    halo.SetOpacity(e * (0.85 + 0.15 * Math.Sin(t / 60)));
+    track.SetOpacity(e);
+    arc.SetOpacity(e);
+    mark.SetOpacity(e);
+    mark.SetY(cy - 28 + 10 * (1 - e));
+    # the arc turns calmly
+    angle += 0.07;
+    arc.SetImage(arc_image.Rotate(angle));
+}
+Plymouth.SetRefreshFunction(refresh);
+
+# ---- messages and password prompt (e.g. disk unlock), kept plain ----
+message = Sprite();
+message.SetPosition(cx, cy + 120, 10);
+fun show_message(text) {
+    img = Image.Text(text, 0.63, 0.63, 0.66, 1, "Inter 13");
+    message.SetImage(img);
+    message.SetX(cx - img.GetWidth() / 2);
+}
+Plymouth.SetMessageFunction(show_message);
+
+prompt = Sprite();
+prompt.SetPosition(cx, cy + 120, 10);
+fun display_password(text, bullets) {
+    line = text;
+    if (line == "") line = "Password";
+    dots = "";
+    for (i = 0; i < bullets; i++) dots += "•";
+    img = Image.Text(line + "   " + dots, 0.91, 0.91, 0.92, 1, "Inter 14");
+    prompt.SetImage(img);
+    prompt.SetX(cx - img.GetWidth() / 2);
+    prompt.SetOpacity(1);
+}
+fun display_normal() {
+    prompt.SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayNormalFunction(display_normal);
