@@ -20,6 +20,8 @@ import qs.session
 ShellRoot {
     // Keeps ~/.config/obelisk/lock-state.qml (lock screen wallpaper + accent) current.
     readonly property bool lockStateOn: LockState.text.length > 0
+    // Keeps KDE/GTK/terminal colours in step with the accent.
+    readonly property bool appColoursOn: AppColours.on
 
     Variants {
         model: Quickshell.screens

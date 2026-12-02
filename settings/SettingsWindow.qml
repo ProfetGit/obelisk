@@ -49,6 +49,7 @@ PanelWindow {
     // ---- search: every row's title, the page it lives on, and other words people use ----
     readonly property var index: [
         ["Take the colour from the wallpaper", "look", "accent color colour theme tint wallpaper colors"],
+        ["Apps use the colour too", "look", "accent kde gtk terminal apps dolphin highlight selection theme"],
         ["Pick a colour", "look", "accent color colour custom theme tint highlight"],
         ["Animation speed", "look", "animations motion fast slow speed effects"],
         ["Matches the desktop", "look", "lock screen lockscreen"],

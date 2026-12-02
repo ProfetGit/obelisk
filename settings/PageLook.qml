@@ -51,6 +51,16 @@ ColumnLayout {
             }
         }
         SettingRow {
+            title: "Apps use the colour too"
+            sub: Config.settings.appsFollowAccent
+                ? "Highlights in KDE apps (Dolphin, Kate, System Settings), GTK apps and the terminal follow it. Browsers and Discord keep their own."
+                : "Off — apps keep their own grey highlights"
+            Switch {
+                checked: Config.settings.appsFollowAccent
+                onToggled: c => SettingsUi.set("appsFollowAccent", c)
+            }
+        }
+        SettingRow {
             title: "Pick a colour"
             sub: "Choosing one turns off the wallpaper colour"
             below: true

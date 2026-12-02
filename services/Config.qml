@@ -52,6 +52,8 @@ Singleton {
             property bool accentFromWallpaper: true
             // Fixed accent ("#rrggbb") used while accentFromWallpaper is off; "" = keep the current one.
             property string accentColor: ""
+            // KDE apps, GTK apps and the terminal take on the accent too (tools/recolour).
+            property bool appsFollowAccent: true
             // Per screen ({ "DP-1": path }); screens not listed show `wallpaper`.
             property var wallpaperScreens: ({})
             // fill | fit | stretch | center | tile

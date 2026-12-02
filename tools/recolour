@@ -1,0 +1,169 @@
+#!/usr/bin/python3 -I
+"""Carry Obelisk's accent colour into the rest of the desktop.
+
+  recolour apply <#rrggbb>   KDE apps, GTK apps, Alacritty follow this accent
+  recolour restore           put the colours back as they were before Obelisk
+  recolour show              what was applied last
+
+The shell's accent is light (dark text sits on it). Apps put white text on their
+highlight colour, so they get a darker shade of the same hue ("deep").
+  KDE:       plasma-apply-colorscheme --accent-color <deep> (live in running KDE
+             apps), plus [General] AccentColor in kdeglobals.
+  GTK 3/4:   the accent_* lines at the top of ~/.config/gtk-{3,4}.0/gtk.css
+             (GTK 3 apps pick it up on their next start; colors.css, which KDE
+             regenerates, reloads live).
+  Alacritty: cursor, selection, search and hint highlights only; the 16 text
+             colours stay. Alacritty reloads its config by itself.
+Backups of every file are in ~/Projects/Ricing/backups/*.before-recolour.
+"""
+import colorsys, json, os, re, shutil, subprocess, sys
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(HOME, ".config/obelisk/app-colours.json")
+BACKUPS = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../backups"))
+GTK = [os.path.join(HOME, ".config/gtk-3.0/gtk.css"), os.path.join(HOME, ".config/gtk-4.0/gtk.css")]
+ALACRITTY = os.path.join(HOME, ".config/alacritty/alacritty.toml")
+KDEGLOBALS = os.path.join(HOME, ".config/kdeglobals")
+
+
+def rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def hexof(c):
+    return "#" + "".join(f"{round(max(0, min(1, v)) * 255):02x}" for v in c)
+
+
+def shade(h, light, max_sat=None):
+    hue, l, s = colorsys.rgb_to_hls(*rgb(h))
+    if max_sat is not None:
+        s = min(s, max_sat)
+    return hexof(colorsys.hls_to_rgb(hue, light, s))
+
+
+def palette(accent):
+    return {
+        "accent": accent.lower(),
+        "deep": shade(accent, 0.40),           # app highlights with white text
+        "soft": shade(accent, 0.22, 0.45),     # terminal selection background
+        "bright": shade(accent, 0.72),         # links / accent text on dark
+    }
+
+
+def backup(path):
+    name = path.replace(HOME + "/.config/", "").replace("/", "_") + ".before-recolour"
+    dest = os.path.join(BACKUPS, name)
+    if os.path.exists(path) and not os.path.exists(dest):
+        os.makedirs(BACKUPS, exist_ok=True)
+        shutil.copy2(path, dest)
+
+
+def write_atomic(path, text):
+    tmp = path + ".obelisk-tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+
+
+def set_css_colour(text, name, value):
+    line = f"@define-color {name} {value};"
+    pat = re.compile(r"^@define-color\s+" + re.escape(name) + r"\s+[^;]+;", re.M)
+    return pat.sub(line, text, count=1) if pat.search(text) else line + "\n" + text
+
+
+def set_toml(text, section, key, value):
+    """Set `key = "value"` inside [section]; add it if missing."""
+    lines = text.split("\n")
+    start = next((i for i, l in enumerate(lines) if l.strip() == f"[{section}]"), None)
+    if start is None:
+        return text.rstrip("\n") + f'\n\n[{section}]\n{key} = "{value}"\n'
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+    for i in range(start + 1, end):
+        if re.match(rf"\s*{re.escape(key)}\s*=", lines[i]):
+            lines[i] = f'{key} = "{value}"'
+            return "\n".join(lines)
+    lines.insert(start + 1, f'{key} = "{value}"')
+    return "\n".join(lines)
+
+
+def apply_kde(p):
+    subprocess.run(["plasma-apply-colorscheme", "--accent-color", p["deep"]], capture_output=True, timeout=30)
+    r, g, b = (round(v * 255) for v in rgb(p["deep"]))
+    for key in ("AccentColor", "LastUsedCustomAccentColor"):
+        subprocess.run(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", key, f"{r},{g},{b}"])
+
+
+def apply_gtk(p):
+    for path in GTK:
+        if not os.path.exists(path):
+            continue
+        backup(path)
+        t = open(path).read()
+        t = set_css_colour(t, "accent_color", p["bright"])
+        t = set_css_colour(t, "accent_bg_color", p["deep"])
+        t = set_css_colour(t, "accent_fg_color", "#ffffff")
+        write_atomic(path, t)
+
+
+def apply_alacritty(p):
+    if not os.path.exists(ALACRITTY):
+        return
+    backup(ALACRITTY)
+    t = open(ALACRITTY).read()
+    t = set_toml(t, "colors.cursor", "cursor", p["accent"])
+    t = set_toml(t, "colors.selection", "background", p["soft"])
+    t = set_toml(t, "colors.search.focused_match", "background", p["accent"])
+    t = set_toml(t, "colors.hints.start", "background", p["accent"])
+    write_atomic(ALACRITTY, t)
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "show"
+    if cmd == "apply" and len(argv) > 2 and re.fullmatch(r"#?[0-9a-fA-F]{6}", argv[2]):
+        accent = "#" + argv[2].lstrip("#")
+        p = palette(accent)
+        try:
+            last = json.load(open(STATE))
+        except (OSError, ValueError):
+            last = {}
+        if last.get("accent") == p["accent"] and "--force" not in argv:
+            print("unchanged", p["accent"])
+            return 0
+        backup(KDEGLOBALS)
+        apply_kde(p)
+        apply_gtk(p)
+        apply_alacritty(p)
+        with open(STATE + ".tmp", "w") as f:
+            json.dump(p, f)
+        os.replace(STATE + ".tmp", STATE)
+        print("applied", json.dumps(p))
+        return 0
+    if cmd == "restore":
+        for path in GTK + [ALACRITTY]:
+            b = os.path.join(BACKUPS, path.replace(HOME + "/.config/", "").replace("/", "_") + ".before-recolour")
+            if os.path.exists(b):
+                shutil.copy2(b, path)
+        # kdeglobals holds much more than colours: only put the accent back.
+        subprocess.run(["plasma-apply-colorscheme", "--accent-color", "#5c5c5c"], capture_output=True, timeout=30)
+        for key in ("AccentColor", "LastUsedCustomAccentColor"):
+            subprocess.run(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", key, "92,92,92"])
+        try:
+            os.remove(STATE)
+        except OSError:
+            pass
+        print("restored")
+        return 0
+    if cmd == "show":
+        try:
+            print(open(STATE).read())
+        except OSError:
+            print("nothing applied")
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
