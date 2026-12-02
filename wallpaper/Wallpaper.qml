@@ -79,7 +79,7 @@ PanelWindow {
         }
     }
     // Windows can change without the model saying so (e.g. dragging); look again now and then.
-    Timer { interval: 2000; repeat: true; running: true; onTriggered: coverCheck.restart() }
+    Timer { interval: 2000; repeat: true; running: !GameMode.sleeping; onTriggered: coverCheck.restart() }
     Component.onCompleted: coverCheck.restart()
 
     // `qs ipc -c obelisk call wallpaper grab <file>`: save what DP-2 shows (tests).

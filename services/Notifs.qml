@@ -105,7 +105,8 @@ Singleton {
             if (Ui.open !== "control") root.unread++;
 
             const critical = n.urgency === NotificationUrgency.Critical;
-            if (GameMode.sleeping) { root.heldWhilePlaying++; return; }
+            // Playing: hold everything but urgent ones (like Do not disturb).
+            if (GameMode.sleeping && !critical) { root.heldWhilePlaying++; return; }
             if (Config.settings.dnd && !critical) return;
             if (root.isMuted(n.appName) && !critical) return;
             root.popup(n.id);

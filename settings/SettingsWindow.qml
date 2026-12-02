@@ -544,6 +544,8 @@ PanelWindow {
                     Loader {
                         id: loader
                         width: parent.width
+                        // Unloaded while closed, so no page keeps ticking in the background.
+                        active: win.visible
                         source: win.pages[win.page].file
                         onLoaded: {
                             flick.contentY = 0;

@@ -100,7 +100,7 @@ Singleton {
     function openTerminal() {
         Quickshell.execDetached(["konsole", "--hold", "-e", "sudo", "pacman", "-Syu"]);
     }
-    function restartNow() { Quickshell.execDetached(["qdbus6", "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown.logoutAndReboot"]); }
+    function restartNow() { Session.start("restart"); }
     function cleanCache() {
         cleaner.running = true;
     }

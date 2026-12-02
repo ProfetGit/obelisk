@@ -18,7 +18,7 @@ glides in and settles down, with no bounce.
 | **Launcher** | Tap the Meta key. Apps (ranked by use), calculator, files, Steam games, web search, lock / sleep / restart |
 | **Control center** | Volume and output device, microphone, volume per app, network, night light, do not disturb, now playing, notification history |
 | **Notifications and on-screen pop-ups** | Grouped notifications with sound, plus volume, microphone and media pop-ups |
-| **Power menu** | Lock, sleep, log out, restart, shut down; the last three count down so a mis-click can be undone |
+| **Power menu and shutdown** | Lock, sleep, log out, restart, shut down. Shutting down closes your apps politely first, shows any app that wants an answer ("Save changes?") with Show / Close anyway / Cancel, warns about an update still installing, then says goodbye with a calm animation |
 | **System updater** | Arch / pacman, AUR (paru) and Flatpak updates in one window: a snapshot first, Arch news warnings, plain-language errors |
 | **Wallpaper** | Pictures, GIFs, videos, or slowly moving generated scenes (GLSL). Picker with search, colour search, slideshow. The accent colour follows the wallpaper |
 | **Clipboard** | Meta+V history like Windows, with pictures and pinning |

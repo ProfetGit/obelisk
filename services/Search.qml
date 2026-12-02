@@ -61,9 +61,9 @@ Singleton {
         { name: "Obelisk settings", words: ["settings", "preferences", "obelisk", "accent", "colour", "color", "shortcuts", "dock", "options"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "open"] },
         { name: "Update the system", words: ["update", "updates", "upgrade", "software update"], icon: "system-software-update", cmd: ["qs", "ipc", "-c", "obelisk", "call", "updates", "open"] },
         { name: "Sleep", words: ["sleep", "suspend", "power"], icon: "system-suspend", cmd: ["systemctl", "suspend"] },
-        { name: "Restart", words: ["restart", "reboot", "power"], icon: "system-reboot", confirm: "Press Enter again to restart", cmd: ["qdbus6", "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown.logoutAndReboot"] },
-        { name: "Shut down", words: ["shut down", "shutdown", "power off", "turn off"], icon: "system-shutdown", confirm: "Press Enter again to shut down", cmd: ["qdbus6", "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown.logoutAndShutdown"] },
-        { name: "Log out", words: ["log out", "logout", "sign out", "power"], icon: "system-log-out", confirm: "Press Enter again to log out", cmd: ["qdbus6", "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown.logout"] }
+        { name: "Restart", words: ["restart", "reboot", "power"], icon: "system-reboot", confirm: "Press Enter again to restart", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "restart"] },
+        { name: "Shut down", words: ["shut down", "shutdown", "power off", "turn off"], icon: "system-shutdown", confirm: "Press Enter again to shut down", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "shutdown"] },
+        { name: "Log out", words: ["log out", "logout", "sign out", "power"], icon: "system-log-out", confirm: "Press Enter again to log out", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "logout"] }
     ]
 
     // ---- usage ----------------------------------------------------------

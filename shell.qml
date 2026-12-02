@@ -15,6 +15,7 @@ import qs.power
 import qs.wallpaper
 import qs.clipboard
 import qs.settings
+import qs.session
 
 ShellRoot {
     // Keeps ~/.config/obelisk/lock-state.qml (lock screen wallpaper + accent) current.
@@ -75,6 +76,11 @@ ShellRoot {
         SettingsWindow {}
     }
 
+    Variants {
+        model: Quickshell.screens
+        SessionOverlay {}
+    }
+
     Connections {
         target: Hub
         function onCommand(name, arg) {
@@ -85,6 +91,7 @@ ShellRoot {
             else if (name === "volume") Audio.key(arg);
             else if (name === "media") Media.key(arg);
             else if (name === "clipboard") Ui.clipboardAt(arg);
+            else if (name === "dialog") Session.dialogFrom(Number(arg));
         }
     }
 
@@ -105,6 +112,10 @@ ShellRoot {
         function results(): string { return JSON.stringify(Search.results.slice(0, 3).map(r => ({ k: r.kind, n: r.name, i: r.icon }))); }
         function search(text: string): void { Ui.launcherQuery = text; Ui.show("launcher"); }
         function open(): string { return Ui.open; }
+        function gamemode(mode: string): string {
+            GameMode.force = mode === "on" || mode === "off" ? mode : "";
+            return "sleeping=" + GameMode.sleeping + " detected=" + GameMode.detected + " force=" + GameMode.force;
+        }
         function stats(): string { return `cpu ${Stats.cpu.toFixed(0)}% ${Stats.cpuTemp.toFixed(0)}C gpu ${Stats.gpu}% ${Stats.gpuTemp}C ram ${Stats.ramUsedGb.toFixed(1)}/${Stats.ramTotalGb.toFixed(0)}G`; }
         function media(): string { return `${Media.present} ${Media.playing} ${Media.title} | ${Media.artist} | ${Media.position.toFixed(0)}/${Media.length.toFixed(0)} | ${Media.art.slice(0, 60)}`; }
     }

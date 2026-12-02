@@ -32,7 +32,14 @@ Singleton {
         lastKeepAbove = !!windowsModel.data(idx, TM.AbstractTasksModel.IsKeepAbove);
         activeAppName = windowsModel.data(idx, TM.AbstractTasksModel.AppName) || "";
         activeTitle = windowsModel.data(idx, Qt.DisplayRole) || "";
-        activeFullscreen = !!windowsModel.data(idx, TM.AbstractTasksModel.IsFullScreen);
+        // Borderless "windowed full screen" games cover their screen exactly without the
+        // full-screen flag. Maximized windows never count: once the bar hides they grow to
+        // the full screen too, and would keep it hidden.
+        const g = windowsModel.data(idx, TM.AbstractTasksModel.Geometry);
+        const sg = windowsModel.data(idx, TM.AbstractTasksModel.ScreenGeometry);
+        const covers = !lastMaximized && !!g && !!sg && g.width > 0
+            && g.x === sg.x && g.y === sg.y && g.width === sg.width && g.height === sg.height;
+        activeFullscreen = !!windowsModel.data(idx, TM.AbstractTasksModel.IsFullScreen) || covers;
     }
 
     TM.TasksModel {

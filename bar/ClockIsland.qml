@@ -12,7 +12,7 @@ Island {
     padding: 4
     spacing: 2
 
-    SystemClock { id: clock; precision: Config.settings.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes }
+    SystemClock { id: clock; enabled: !GameMode.sleeping; precision: Config.settings.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes }
 
     component Status: IconButton {
         anchors.verticalCenter: parent.verticalCenter

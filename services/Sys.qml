@@ -73,7 +73,7 @@ Singleton {
         interval: 60000
         repeat: true
         triggeredOnStart: true
-        running: root.headsetDir !== ""
+        running: root.headsetDir !== "" && !GameMode.sleeping
         onTriggered: {
             hsCap.reload();
             hsName.reload();

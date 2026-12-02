@@ -56,7 +56,10 @@ PanelWindow {
     function run(a) {
         disarm();
         Ui.close();
-        if (!dry) Quickshell.execDetached(a.cmd);
+        if (dry) return;
+        // Log out / restart / shut down / BIOS: the kind sequence (close apps first, then end).
+        if (a.verb) Session.start(a.key);
+        else Quickshell.execDetached(a.cmd);
     }
 
     // `qs ipc -c obelisk call power preview <n>`: open with tile n pressed, but

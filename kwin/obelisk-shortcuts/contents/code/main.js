@@ -42,3 +42,12 @@ function media(what) {
 var mediaKeys = [["Play or pause", "toggle"], ["Next track", "next"], ["Previous track", "previous"], ["Stop", "stop"], ["Pause", "pause"]];
 for (var m = 0; m < mediaKeys.length; m++)
     registerShortcut("Obelisk: " + mediaKeys[m][0], "Obelisk: " + mediaKeys[m][0], "", media(mediaKeys[m][1]));
+
+// Tell the shell when an app opens a question box ("Save changes?") on top of its
+// window, so the shut-down screen can say which app is waiting for you. Such
+// dialogs are hidden from the task list, so the shell can't see them itself.
+function reportDialog(w) {
+    if (!w || !w.transient || !w.modal || !w.pid) return;
+    callDBus("org.obelisk.Shell", "/org/obelisk/Shell", "org.obelisk.Shell", "Command", "dialog", String(w.pid));
+}
+workspace.windowAdded.connect(reportDialog);
