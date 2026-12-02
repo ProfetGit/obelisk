@@ -93,7 +93,7 @@ Item {
         anchors.rightMargin: 14
         anchors.verticalCenter: parent.verticalCenter
         opacity: root.selected ? 1 : 0
-        Behavior on opacity { Anim { duration: Theme.anim.fast } }
+        Behavior on opacity { SnapAnim { entering: root.selected } }
         font.pixelSize: Theme.font.xs
         color: Theme.color.textFaint
         text: root.modelData.kind === "calc" ? "Enter to copy"

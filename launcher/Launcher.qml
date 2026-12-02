@@ -520,9 +520,15 @@ PanelWindow {
                             height: 96
                             radius: Theme.radius.md
                             color: Theme.color.surface3
-                            visible: target !== null
-                            Behavior on x { Anim {} }
-                            Behavior on y { Anim {} }
+                            // Glides between cells; appears in place (no slide in from a stale spot).
+                            property bool glide: false
+                            onTargetChanged: { if (!target) glide = false; else Qt.callLater(() => gridHighlight.glide = true); }
+                            opacity: target ? 1 : 0
+                            scale: target ? 1 : 0.94
+                            Behavior on x { enabled: gridHighlight.glide; SnapAnim {} }
+                            Behavior on y { enabled: gridHighlight.glide; SnapAnim {} }
+                            Behavior on opacity { SnapAnim { entering: gridHighlight.target !== null } }
+                            Behavior on scale { SnapAnim { entering: gridHighlight.target !== null } }
                         }
                     }
                 }
@@ -539,10 +545,25 @@ PanelWindow {
                 model: Search.results
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                highlightMoveDuration: Theme.anim.med
-                highlightMoveVelocity: -1
-                highlightResizeDuration: 0
-                highlight: Rectangle { radius: Theme.radius.md; color: Theme.color.surface3 }
+                // Own highlight instead of ListView's built-in smoothed one: same quick
+                // glide as the app grid.
+                highlightFollowsCurrentItem: false
+                highlight: Rectangle {
+                    id: listHighlight
+                    width: list.width
+                    readonly property Item cur: list.currentItem
+                    y: cur ? cur.y : 0
+                    height: cur ? cur.height : 0
+                    radius: Theme.radius.md
+                    color: Theme.color.surface3
+                    opacity: cur && list.currentIndex >= 0 ? 1 : 0
+                    property bool glide: false
+                    onCurChanged: { if (!cur) glide = false; else glideOn.restart(); }
+                    Timer { id: glideOn; interval: 0; onTriggered: listHighlight.glide = true }
+                    Behavior on y { enabled: listHighlight.glide; SnapAnim {} }
+                    Behavior on height { enabled: listHighlight.glide; SnapAnim {} }
+                    Behavior on opacity { SnapAnim {} }
+                }
 
                 delegate: Loader {
                     id: slot

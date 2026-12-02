@@ -28,8 +28,8 @@ Item {
         property bool failed: false
         source: failed ? Quickshell.iconPath("application-x-executable") : Search.appIcon(root.entry.icon)
         onStatusChanged: if (status === Image.Error) failed = true
-        scale: root.pressed ? 0.9 : (root.selected ? 1.05 : 1)
-        Behavior on scale { Anim { duration: Theme.anim.med } }
+        scale: root.pressed ? 0.9 : (root.selected ? 1.07 : 1)
+        Behavior on scale { SnapAnim { entering: root.selected || root.pressed } }
     }
 
     StyledText {
@@ -42,6 +42,7 @@ Item {
         elide: Text.ElideRight
         font.pixelSize: Theme.font.sm
         color: root.selected ? Theme.color.text : Theme.color.textDim
+        Behavior on color { ColorAnimation { duration: root.selected ? 90 : Theme.anim.snapOut } }
     }
 
     MouseArea {

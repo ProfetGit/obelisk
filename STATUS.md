@@ -314,3 +314,8 @@ qs anon memory is mostly the NVIDIA GL context; check again once more parts exis
 - Fixed: page content could scroll over the page title (Flickable wasn't clipped); `property bool right` clashed with Item.right (FINAL).
 - Verified by screenshots: all 8 pages, search "sound" → Sound devices + Play a sound, pick "seconds"/"dock" → page switch + scroll + glow; log clean.
 - Untested by hand: clicks on the new controls (custom colour strip, reset, copy, restart, test notification, KDE tiles), typing into search with a real keyboard.
+
+## Launcher selection snappier (2026-12-02, "not as snappy as I'd like")
+- Before: grid highlight plate glided with `Anim` (240 ms, standard curve), icon pop 240 ms, search list used ListView's smoothed highlight (240 ms).
+- Now: `Theme.anim.snap` 140 ms / `snapOut` 200 ms with `snapCurve` [0.16, 1, 0.3, 1] (most of the move in the first frames), via `components/SnapAnim.qml`. Grid plate and the search list's own highlight (ListView `highlightFollowsCurrentItem: false`) glide with it; they appear in place (fade + 0.94→1) instead of sliding in from an old spot. Icons pop to 1.07 on select (snap in, gentler out), labels brighten in 90 ms. Same for group tiles and the result row hint.
+- Verified: log clean, highlight shown on grid and search results (screenshots). Feel of the motion: user to judge.

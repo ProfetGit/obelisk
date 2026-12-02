@@ -70,5 +70,10 @@ Singleton {
         readonly property list<real> enter: [0.05, 0.7, 0.1, 1.0, 1.0, 1.0]
         readonly property list<real> standard: [0.2, 0.0, 0.0, 1.0, 1.0, 1.0]
         readonly property list<real> exit: [0.3, 0.0, 0.8, 0.15, 1.0, 1.0]
+        // Selection / hover that should feel instant: most of the move in the
+        // first few frames, then a short settle.
+        readonly property int snap: Math.round(140 / root.speed)
+        readonly property int snapOut: Math.round(200 / root.speed)
+        readonly property list<real> snapCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
     }
 }

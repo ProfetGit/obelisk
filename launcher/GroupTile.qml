@@ -22,8 +22,8 @@ Item {
         color: Theme.color.surface3
         border.width: 1
         border.color: Theme.color.border
-        scale: root.pressed ? 0.9 : (root.selected ? 1.05 : 1)
-        Behavior on scale { Anim { duration: Theme.anim.med } }
+        scale: root.pressed ? 0.9 : (root.selected ? 1.07 : 1)
+        Behavior on scale { SnapAnim { entering: root.selected || root.pressed } }
 
         Grid {
             anchors.centerIn: parent
@@ -53,5 +53,6 @@ Item {
         elide: Text.ElideRight
         font.pixelSize: Theme.font.sm
         color: root.selected ? Theme.color.text : Theme.color.textDim
+        Behavior on color { ColorAnimation { duration: root.selected ? 90 : Theme.anim.snapOut } }
     }
 }
