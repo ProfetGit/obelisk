@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Widgets
+import QtQuick.Effects
 import Quickshell.Services.SystemTray
 import qs.theme
 import qs.components
@@ -8,8 +9,8 @@ import qs.components
 Island {
     id: root
     required property var bar
-    padding: 5
-    spacing: 2
+    padding: 4
+    spacing: 1
     shown: repeater.count > 0
 
     Repeater {
@@ -32,12 +33,22 @@ Island {
                 Behavior on opacity { HoverAnim { entering: mouse.containsMouse } }
             }
 
+            // Muted to the bar's greys at rest, full colour on hover or when it wants attention.
             IconImage {
+                id: trayIcon
                 anchors.centerIn: parent
                 implicitSize: 16
                 source: slot.modelData.icon
                 scale: mouse.pressed ? 0.86 : 1
                 Behavior on scale { Anim { duration: Theme.anim.fast } }
+                readonly property bool vivid: mouse.containsMouse || slot.modelData.status === Status.NeedsAttention
+                property real sat: vivid ? 0 : -0.88
+                property real dim: vivid ? 1 : 0.82
+                Behavior on sat { HoverAnim { entering: trayIcon.vivid } }
+                Behavior on dim { HoverAnim { entering: trayIcon.vivid } }
+                opacity: dim
+                layer.enabled: true
+                layer.effect: MultiEffect { saturation: trayIcon.sat }
             }
 
             Tooltip {

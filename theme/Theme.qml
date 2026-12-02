@@ -22,6 +22,23 @@ Singleton {
         readonly property color accentSoft: Qt.alpha(root._accent, 0.16)
         readonly property color danger: "#d0605e"
         readonly property color scrim: Qt.rgba(0, 0, 0, 0.45)
+        // Bar islands: a soft top-to-bottom fall with a hairline edge.
+        readonly property color islandTop: Qt.rgba(0.106, 0.106, 0.122, 0.94)
+        readonly property color islandBottom: Qt.rgba(0.075, 0.075, 0.086, 0.94)
+        readonly property color islandEdge: Qt.rgba(1, 1, 1, 0.065)
+        readonly property color islandEdgeLit: Qt.rgba(1, 1, 1, 0.13)
+        readonly property color divider: Qt.rgba(1, 1, 1, 0.08)
+        // Docked bar (a window is maximized): one solid strip.
+        readonly property color strip: "#111114"
+        readonly property color stripEdge: Qt.rgba(1, 1, 1, 0.06)
+        readonly property color islandFlat: Qt.rgba(1, 1, 1, 0.035)
+    }
+
+    readonly property QtObject bar: QtObject {
+        readonly property int island: 34
+        readonly property int top: 6
+        readonly property int edge: 10
+        readonly property int gap: 8
     }
 
     // A new wallpaper recolours everything with one slow fade.

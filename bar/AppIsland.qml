@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import org.kde.kirigami as Kirigami
 import qs.theme
 import qs.services
 import qs.components
@@ -7,7 +8,7 @@ import qs.components
 Island {
     id: root
     padding: 4
-    spacing: 6
+    spacing: 4
 
     readonly property string appName: {
         if (!Tasks.activeAppId) return "Desktop";
@@ -25,10 +26,17 @@ Island {
         onClicked: Ui.toggle("launcher")
     }
 
-    // App name: click for a menu of window actions.
+    Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1
+        height: 14
+        color: Theme.color.divider
+    }
+
+    // App icon and name: click for a menu of window actions.
     Item {
         anchors.verticalCenter: parent.verticalCenter
-        implicitWidth: nameText.width + 6
+        implicitWidth: nameText.x + nameText.width
         implicitHeight: 26
         Rectangle {
             anchors.fill: parent
@@ -37,9 +45,21 @@ Island {
             opacity: nameMouse.containsMouse || Ui.open === "window" ? 1 : 0
             Behavior on opacity { HoverAnim { entering: nameMouse.containsMouse || Ui.open === "window" } }
         }
+        Kirigami.Icon {
+            id: appIcon
+            x: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16
+            height: 16
+            source: Tasks.activeIcon
+            visible: Tasks.activeAppId !== "" && Tasks.activeIcon !== null
+            opacity: visible ? 1 : 0
+            Behavior on opacity { Anim {} }
+        }
         FadeText {
             id: nameText
-            x: 6
+            x: appIcon.visible ? appIcon.x + appIcon.width + 8 : 6
+            Behavior on x { Anim {} }
             anchors.verticalCenter: parent.verticalCenter
             value: root.appName
             font.weight: Font.Medium

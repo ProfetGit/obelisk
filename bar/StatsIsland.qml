@@ -6,49 +6,53 @@ import qs.components
 Island {
     id: root
     shown: Config.settings.islandStats
-    padding: 10
-    spacing: 14
-    color: mouse.containsMouse || open ? Theme.color.surface2 : Theme.color.surface
-    border.color: open ? Theme.color.hover : Theme.color.border
-    Behavior on color { HoverColor { entering: mouse.containsMouse || root.open } }
-    Behavior on border.color { HoverColor { entering: root.open } }
+    padding: 12
+    spacing: 16
+    lit: mouse.containsMouse || open
 
     readonly property bool open: Ui.open === "stats"
 
-    TextMetrics { id: pctMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.md; font.weight: Font.Medium; text: "100%" }
-    TextMetrics { id: degMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.md; text: "100°" }
+    TextMetrics { id: pctMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.md; font.weight: Font.DemiBold; font.features: { "tnum": 1 }; text: "00%" }
+    TextMetrics { id: degMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.sm; font.features: { "tnum": 1 }; text: "00°" }
 
     component Value: StyledText {
         property real fixedWidth
-        width: fixedWidth
+        width: Math.max(fixedWidth, implicitWidth)
         font.features: { "tnum": 1 }
     }
 
+    // Icon, load, and temperature as a quieter second figure.
     component Stat: Row {
         property string icon
         property real load
         property real temp: -1
         property bool hot: false
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 7
+        spacing: 6
 
         Icon {
             anchors.verticalCenter: parent.verticalCenter
             name: parent.icon
-            size: 15
-            strokeWidth: 1.8
-            color: parent.hot ? Theme.color.danger : Theme.color.textDim
+            size: 14
+            strokeWidth: 1.9
+            color: parent.hot ? Theme.color.danger : Theme.color.textFaint
         }
         Value {
+            id: loadText
+            anchors.verticalCenter: parent.verticalCenter
             fixedWidth: Math.ceil(pctMetrics.advanceWidth)
             text: Math.round(parent.load) + "%"
-            font.weight: Font.Medium
+            horizontalAlignment: Text.AlignRight
+            font.weight: Font.DemiBold
+            color: parent.hot ? Theme.color.danger : Theme.color.text
         }
         Value {
             visible: parent.temp >= 0
+            anchors.baseline: loadText.baseline
             fixedWidth: Math.ceil(degMetrics.advanceWidth)
             text: Math.round(parent.temp) + "°"
-            color: parent.hot ? Theme.color.danger : Theme.color.textDim
+            font.pixelSize: Theme.font.sm
+            color: parent.hot ? Theme.color.danger : Theme.color.textFaint
         }
     }
 

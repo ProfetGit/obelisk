@@ -15,23 +15,35 @@ Island {
     SystemClock { id: clock; enabled: !GameMode.sleeping; precision: Config.settings.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes }
 
     component Status: IconButton {
+        id: status
+        property bool alert: false
         anchors.verticalCenter: parent.verticalCenter
         iconSize: 15
         size: 26
         opacity: visible ? 1 : 0
         onClicked: Ui.toggleAt("control", root)
+        // Alerts sit on a faint red plate so they read as intentional.
+        Rectangle {
+            z: -1
+            anchors.fill: parent
+            radius: Theme.radius.sm
+            color: Qt.alpha(Theme.color.danger, 0.14)
+            visible: status.alert
+        }
     }
 
     UpdatesStatus { island: root; visible: root.withControls && wanted }
     Status {
         visible: root.withControls && Audio.recorders.length > 0
         icon: "mic"
+        alert: true
         color: Theme.color.danger
         tooltip: "Microphone in use: " + Audio.recorders.map(n => Audio.streamLabel(n)).join(", ")
     }
     Status {
         visible: root.withControls && Sys.headsetBattery >= 0 && Sys.headsetBattery <= 20
         icon: "headset"
+        alert: true
         color: Theme.color.danger
         tooltip: (Sys.headsetName || "Headset") + " battery low: " + Sys.headsetBattery + "%"
     }
@@ -50,6 +62,7 @@ Island {
     Status {
         visible: root.withControls && Sys.wifiDevice === null && !(Sys.wiredDevice?.connected ?? true)
         icon: "ethernet"
+        alert: true
         color: Theme.color.danger
         tooltip: "No network connection"
     }
@@ -60,13 +73,21 @@ Island {
         anchors.verticalCenter: parent.verticalCenter
         iconSize: 16
         icon: Audio.muted || Audio.volume === 0 ? "volMute" : Audio.volume < 0.4 ? "volLow" : "volHigh"
-        color: Audio.muted ? Theme.color.textFaint : Theme.color.text
+        color: Audio.muted ? Theme.color.textFaint : Theme.color.textDim
         tooltip: Audio.muted ? "Sound muted" : "Volume " + Math.round(Audio.volume * 100) + "%  ·  " + Audio.label(Audio.sink)
         onClicked: m => { if (m.button === Qt.MiddleButton) Audio.toggleMute(); else Ui.toggleAt("control", root); }
         onWheeled: dir => Audio.step(dir, false)
     }
 
-    // Time and date: click for the calendar.
+    Item {
+        visible: root.withControls
+        anchors.verticalCenter: parent.verticalCenter
+        width: 11
+        height: 14
+        Rectangle { anchors.centerIn: parent; width: 1; height: parent.height; color: Theme.color.divider }
+    }
+
+    // Date and time: click for the calendar.
     Item {
         id: timeBox
         anchors.verticalCenter: parent.verticalCenter
@@ -85,16 +106,19 @@ Island {
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: 8
             rightPadding: 8
-            spacing: 8
+            spacing: 7
             StyledText {
+                visible: Config.settings.clockDate
+                anchors.baseline: timeText.baseline
+                text: Qt.formatDateTime(clock.date, "ddd d MMM")
+                color: Theme.color.textDim
+            }
+            StyledText {
+                id: timeText
+                anchors.verticalCenter: parent.verticalCenter
                 text: Qt.formatDateTime(clock.date, (Config.settings.clock24h ? "HH:mm" : "h:mm") + (Config.settings.clockSeconds ? ":ss" : "") + (Config.settings.clock24h ? "" : " AP"))
                 font.weight: Font.DemiBold
                 font.features: { "tnum": 1 }
-            }
-            StyledText {
-                visible: Config.settings.clockDate
-                text: Qt.formatDateTime(clock.date, "ddd d MMM")
-                color: Theme.color.textDim
             }
         }
         MouseArea {

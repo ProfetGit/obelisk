@@ -12,6 +12,7 @@ Singleton {
     property string activeAppId: ""
     property string activeAppName: ""
     property string activeTitle: ""
+    property var activeIcon: null
     property bool activeFullscreen: false
     // Last focused window; our own popouts take focus, so window actions use this.
     property var lastActive: null
@@ -23,7 +24,7 @@ Singleton {
         if (!idx || !idx.valid) {
             // Our own popouts take focus but aren't windows: keep showing the app underneath.
             if (Ui.open !== "") return;
-            activeAppId = ""; activeAppName = ""; activeTitle = ""; activeFullscreen = false;
+            activeAppId = ""; activeAppName = ""; activeTitle = ""; activeIcon = null; activeFullscreen = false;
             return;
         }
         activeAppId = windowsModel.data(idx, TM.AbstractTasksModel.AppId) || "";
@@ -32,6 +33,7 @@ Singleton {
         lastKeepAbove = !!windowsModel.data(idx, TM.AbstractTasksModel.IsKeepAbove);
         activeAppName = windowsModel.data(idx, TM.AbstractTasksModel.AppName) || "";
         activeTitle = windowsModel.data(idx, Qt.DisplayRole) || "";
+        activeIcon = windowsModel.data(idx, Qt.DecorationRole) ?? null;
         // Borderless "windowed full screen" games cover their screen exactly without the
         // full-screen flag. Maximized windows never count: once the bar hides they grow to
         // the full screen too, and would keep it hidden.

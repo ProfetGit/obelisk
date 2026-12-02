@@ -4,18 +4,21 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.components
+import org.kde.taskmanager as TM
 
 PanelWindow {
     id: bar
     required property ShellScreen modelData
     readonly property bool primary: modelData.name === "DP-2"
     readonly property bool awake: !GameMode.sleeping
-    readonly property int islandTop: 6
+    // Docked (a window touches the bar): one solid strip, islands centred in it.
+    readonly property int islandTop: docked ? Math.round(Theme.bar.top / 2) : Theme.bar.top
 
     screen: modelData
     anchors { top: true; left: true; right: true }
-    implicitHeight: 34 + islandTop + 2
-    exclusiveZone: 34 + islandTop
+    // Extra room below the islands for their shadows; input stays masked to the islands.
+    implicitHeight: Theme.bar.island + Theme.bar.top + 20
+    exclusiveZone: Theme.bar.island + Theme.bar.top
     color: "transparent"
     visible: awake || content.opacity > 0
     WlrLayershell.namespace: "obelisk-bar"
@@ -33,6 +36,37 @@ PanelWindow {
         Region { item: right }
     }
 
+    // Windows on this screen and desktop, not minimized.
+    TM.TasksModel {
+        id: screenWins
+        groupMode: TM.TasksModel.GroupDisabled
+        filterByScreen: true
+        screenGeometry: Qt.rect(bar.modelData.x, bar.modelData.y, bar.modelData.width, bar.modelData.height)
+        filterByVirtualDesktop: true
+        virtualDesktop: Tasks.desktops.currentDesktop
+        filterByActivity: false
+        filterMinimized: true
+        onCountChanged: dockCheck.restart()
+        onDataChanged: dockCheck.restart()
+    }
+    // Any window pressed against the bar (maximized, snapped to a side or corner,
+    // or simply dragged up to it) docks the bar.
+    property bool docked: false
+    Timer {
+        id: dockCheck
+        interval: 50
+        onTriggered: {
+            const top = bar.modelData.y + bar.exclusiveZone + 2;
+            let hit = false;
+            for (let i = 0; i < screenWins.rowCount() && !hit; i++) {
+                const g = screenWins.data(screenWins.index(i, 0), TM.AbstractTasksModel.Geometry);
+                if (g && g.width > 0 && g.y <= top && g.y + g.height > top) hit = true;
+            }
+            bar.docked = hit;
+        }
+    }
+    Component.onCompleted: dockCheck.start()
+
     property bool entered: false
     Timer { running: true; interval: 60; onTriggered: bar.entered = true }
 
@@ -43,30 +77,49 @@ PanelWindow {
         transform: Translate { y: bar.awake && bar.entered ? 0 : -14; Behavior on y { AnimEnter {} } }
         Behavior on opacity { Anim { duration: Theme.anim.slow } }
 
+        Rectangle {
+            id: strip
+            width: parent.width
+            height: bar.exclusiveZone
+            color: Theme.color.strip
+            opacity: bar.docked ? 1 : 0
+            Behavior on opacity { Anim { duration: Theme.anim.slow } }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.color.stripEdge
+            }
+        }
+
         Row {
             id: left
-            x: 8
+            x: Theme.bar.edge
             y: bar.islandTop
-            spacing: 6
-            AppIsland { visible: bar.primary }
+            Behavior on y { Anim { duration: Theme.anim.slow } }
+            spacing: Theme.bar.gap
+            AppIsland { visible: bar.primary; flat: bar.docked }
         }
 
         MusicIsland {
             id: center
             y: bar.islandTop
+            Behavior on y { Anim { duration: Theme.anim.slow } }
             x: Math.round((parent.width - width) / 2)
             compact: !bar.primary
+            flat: bar.docked
         }
 
         Row {
             id: right
             y: bar.islandTop
-            x: parent.width - width - 8
-            spacing: 6
+            Behavior on y { Anim { duration: Theme.anim.slow } }
+            x: parent.width - width - Theme.bar.edge
+            spacing: Theme.bar.gap
             layoutDirection: Qt.LeftToRight
-            StatsIsland { visible: bar.primary }
-            TrayIsland { visible: bar.primary; bar: bar }
-            ClockIsland { withControls: bar.primary }
+            StatsIsland { visible: bar.primary; flat: bar.docked }
+            TrayIsland { visible: bar.primary; bar: bar; flat: bar.docked }
+            ClockIsland { withControls: bar.primary; flat: bar.docked }
         }
     }
 }

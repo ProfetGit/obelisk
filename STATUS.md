@@ -340,3 +340,17 @@ qs anon memory is mostly the NVIDIA GL context; check again once more parts exis
 - IPC: `qs ipc -c obelisk call session preview <shutdown|restart|logout|firmware> <closing|waiting|aside|blocked|ending|stuck>` (fake apps, nothing happens), `session test <action> <pid,pid>` (really closes only those processes' windows, stops before ending the session), `session forceAll`, `session cancel`, `session state`. `session start <action>` is REAL.
 - Verified: every stage screenshotted (dry); real test with throwaway kwrite (unsaved text) + kdialog: kdialog closed by itself, kwrite's "Save changes?" detected as "Needs your answer", Close all → killed, sequence reached "would shutdown now (test)". KWin script reloaded (`unloadScript` + reconfigure), shortcuts script still loaded.
 - Untested: a real shutdown/restart/log out end to end, "Show" with a real dialog, logind blockers from other programs, the 25 s "didn't finish" case for real, how long KWin keeps the final dark frame on screen.
+
+## Hand-test pass (2026-12-02, user: "all fine", tested earlier)
+- Log evidence: real lock screen 2026-12-01 23:59 (non-testing greeter, session went on afterwards → unlock worked); launcher used 09:08; real full-screen window 09:08:50–09:09:28 and from 09:09:34 → game mode on, wallpaper paused, then woke again.
+- Not yet seen for real: a restart/shutdown/log out through the new sequence (no reboot since it was built; last shutdown 00:25 was the old way).
+
+## Bar polish pass 3 (2026-12-02, "don't like how the top bar looks")
+- `components/Island.qml` is now an Item: RectangularShadow (Qt 6.9+, no layer), top-to-bottom gradient fill (`Theme.color.islandTop/Bottom`, 94 % opaque), hairline white edge, faint top highlight line, inner clip. `lit` replaces setting `color`/`border.color` from outside. Bar sizes in `Theme.bar` (island 34, top 6, edge 10, gap 8); bar window is 20 px taller for the shadows (exclusive zone unchanged, input still masked).
+- Stats: load right-aligned in a fixed "00%" box (no more wide gaps), temperature smaller and faint on the same baseline, icons faint unless hot.
+- Tray: icons desaturated (MultiEffect saturation −0.88, 82 % opacity), full colour on hover or NeedsAttention.
+- Clock island: alert statuses (mic in use, headset low, no network) on a faint red plate; volume glyph dimmed; divider; date then time.
+- App island: divider + active window's icon (`Tasks.activeIcon`, DecorationRole) before the name.
+- Untested: hover states, music island look (nothing was playing), slim bar on DP-1.
+- Docked bar (same day, "don't like seeing wallpaper and gaps above a maximized browser"): when any non-minimized window on that screen and desktop reaches the bar (top ≤ exclusive zone + 2 px: maximized, snapped halves/corners, dragged up), `bar.docked` → full-width solid strip (`Theme.color.strip`, hairline bottom), islands `flat` (shadow/gradient/edge fade out, faint plate stays) and move to y 3 (centred in 40 px). Auto-hide was rejected: a top-edge reveal fights browser tabs at the same edge. Live check via a debounced scan of a screen+desktop-filtered TasksModel (`TasksModel.filterNotMaximized` missed snapped windows).
+- Untested: the undock fade when the last such window goes away (no window was moved during testing).
