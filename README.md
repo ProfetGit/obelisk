@@ -1,102 +1,222 @@
-# Obelisk
+<p align="center">
+  <img src="docs/media/banner.webp" alt="Obelisk — a calm, matte desktop shell for KDE Plasma 6" width="100%">
+</p>
 
-A calm, matte desktop shell for **KDE Plasma 6 on Wayland**, built with [Quickshell](https://quickshell.org).
-Obelisk replaces Plasma's panels and desktop. KWin still manages the windows, and KDE's own apps and
-System Settings keep working.
+<p align="center">
+  <img alt="KDE Plasma 6" src="https://img.shields.io/badge/KDE_Plasma-6-1c1c20?style=flat-square&logo=kde&logoColor=e7e7ea&labelColor=161619">
+  <img alt="Wayland" src="https://img.shields.io/badge/Wayland-only-1c1c20?style=flat-square&logo=wayland&logoColor=e7e7ea&labelColor=161619">
+  <img alt="Quickshell" src="https://img.shields.io/badge/Quickshell-0.3+-1c1c20?style=flat-square&labelColor=161619">
+  <img alt="Qt 6" src="https://img.shields.io/badge/Qt-6-1c1c20?style=flat-square&logo=qt&logoColor=e7e7ea&labelColor=161619">
+  <img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-1c1c20?style=flat-square&labelColor=161619">
+</p>
 
-Everything is dark grey, with one accent colour taken from your wallpaper. The motion
-glides in and settles down, with no bounce.
+<p align="center">
+  <a href="#highlights">Highlights</a> ·
+  <a href="#everything-in-the-box">Everything in the box</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#keys">Keys</a> ·
+  <a href="#obelisk-files">Files</a> ·
+  <a href="#how-its-built">How it's built</a>
+</p>
 
-![Lock screen](docs/screenshots/lock-screen.jpg)
+**Obelisk** replaces Plasma's panels and desktop with a quiet, matte shell built on
+[Quickshell](https://quickshell.org). KWin still manages your windows, and KDE's own apps and
+System Settings keep working as before. Everything is dark grey with one accent colour taken
+from your wallpaper. Motion glides in and settles, with no bounce.
 
-## What's in it
+<p align="center">
+  <img src="docs/media/welcome.webp" alt="Logging in: a short greeting while apps open, then the desktop opens from the middle" width="100%">
+  <br><sub>Logging in: a short greeting while your apps open, then the desktop opens up from the middle.</sub>
+</p>
+
+## Highlights
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/launcher.webp" alt="Launcher" width="100%">
+      <h3>Launcher</h3>
+      Tap <kbd>Meta</kbd> and type. Apps ranked by how often you use them, a calculator,
+      files, Steam games, System Settings pages and web search, all in one list.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/control.webp" alt="Control center and notifications" width="100%">
+      <h3>Control center</h3>
+      <kbd>Meta</kbd> + <kbd>A</kbd>. Network, night light, do not disturb, output and
+      microphone, volume per app, now playing and your notification history.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/wallpaper.webp" alt="Wallpaper picker and accent colour" width="100%">
+      <h3>Wallpaper sets the colour</h3>
+      Pictures, GIFs, videos or slowly moving generated scenes. Pick one and the whole
+      desktop takes on its colour, KDE and GTK apps and the terminal included.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/settings.webp" alt="Settings" width="100%">
+      <h3>Settings that explain themselves</h3>
+      <kbd>Meta</kbd> + <kbd>,</kbd>. Every option says in plain words what it does,
+      with search, live preview and links to KDE's own settings.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/files.webp" alt="Obelisk Files" width="100%">
+      <h3>Files</h3>
+      <kbd>Meta</kbd> + <kbd>E</kbd>. A file manager in the same style that is also the
+      open / save window of your apps, so there is only ever one.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/power.webp" alt="Power menu and shutdown" width="100%">
+      <h3>A kind shutdown</h3>
+      <kbd>Meta</kbd> + <kbd>Esc</kbd>. Apps are closed politely first; anything that wants
+      an answer ("Save changes?") is shown to you before the PC turns off.
+    </td>
+  </tr>
+</table>
+
+## Everything in the box
 
 | Part | What it does |
 |---|---|
-| **Top bar** | "Islands": app launcher and the active app, now playing (cover, title, controls), CPU / GPU / memory with temperatures, tray, clock with calendar, quick status icons |
+| **Top bar** | Floating "islands": launcher and the active app, now playing (cover, title, controls), CPU / GPU / memory with temperatures, tray, clock and calendar, quick status icons. When a window touches the top, the islands settle into one solid strip |
 | **Dock** | Pinned and running apps; hides when a window is in the way and comes back from the bottom edge |
-| **Launcher** | Tap the Meta key. Apps (ranked by use), calculator, files, Steam games, web search, lock / sleep / restart |
-| **Control center** | Volume and output device, microphone, volume per app, network, night light, do not disturb, now playing, notification history |
-| **Notifications and on-screen pop-ups** | Grouped notifications with sound, plus volume, microphone and media pop-ups |
-| **Power menu and shutdown** | Lock, sleep, log out, restart, shut down. Shutting down closes your apps politely first, shows any app that wants an answer ("Save changes?") with Show / Close anyway / Cancel, warns about an update still installing, then says goodbye with a calm animation |
+| **Launcher** | Apps ranked by use, calculator, files, Steam games, settings pages, web search, lock / sleep / restart |
+| **Control center** | Volume and output device, microphone, volume per app, network, night light, do not disturb, keep awake, now playing, notification history |
+| **Notifications and pop-ups** | Grouped notifications with sound, plus volume, microphone and media pop-ups |
+| **Power menu and shutdown** | Lock, sleep, log out, restart, shut down. Shutting down closes apps politely, shows any app that wants an answer with *Show / Close anyway / Cancel*, warns about an update still installing, then says goodbye |
 | **System updater** | Arch / pacman, AUR (paru) and Flatpak updates in one window: a snapshot first, Arch news warnings, plain-language errors |
-| **Wallpaper** | Pictures, GIFs, videos, or slowly moving generated scenes (GLSL). Picker with search, colour search, slideshow. The accent colour follows the wallpaper |
-| **Clipboard** | Meta+V history like Windows, with pictures and pinning |
-| **Windows** | KWin effect for calm open / close / minimize animations, plus an Alt+Tab switcher with live previews |
-| **Startup** | A matching boot screen, then a short welcome after you log in: a greeting while your apps open, and the desktop opens up from the middle |
-| **Lock screen** | Your wallpaper, a big clock, now playing; the password card rises in on any key |
-| **Settings** | Meta+, opens it. Search, accent colour, clock, dock, notifications, shortcuts, links to KDE's settings, and "About this computer" |
+| **Wallpaper** | Pictures, GIFs, videos, or generated GLSL scenes. Picker with search, colour search and slideshow |
+| **Accent everywhere** | The wallpaper's colour reaches KDE apps, GTK apps, the terminal and the prompt |
+| **Clipboard** | <kbd>Meta</kbd> + <kbd>V</kbd> history with pictures and pinning; screenshots land in it too |
+| **Files** | File manager and system-wide file picker, see [Obelisk Files](#obelisk-files) |
+| **Windows** | A KWin effect for calm open / close / minimize animations and an Alt+Tab switcher with live previews |
+| **Startup** | A matching boot screen, then a short welcome while your apps open |
+| **Lock screen** | Your wallpaper, a big clock and now playing; the password card rises in on any key |
+| **Settings** | Search, accent colour, clock, dock, notifications, shortcuts, links to KDE's settings, "About this computer" |
+| **Game mode** | A full-screen game puts the shell to sleep: bar and dock hide, wallpaper and stats pause, notifications wait until you're back |
 
-Running a full-screen game puts the shell to sleep: the bar and dock hide, the wallpaper and stats
-pause, and notifications wait until you're back.
-
-![Settings](docs/screenshots/settings-look.png)
-
-<p>
-<img src="docs/screenshots/settings-wallpaper.png" width="49%">
-<img src="docs/screenshots/settings-system.png" width="49%">
+<p align="center">
+  <img src="docs/screenshots/lock-screen.jpg" alt="Lock screen" width="100%">
+  <br><sub>The lock screen, on the generated "Contours" wallpaper.</sub>
 </p>
 
-![A generated wallpaper scene](docs/screenshots/wallpaper-contours.jpg)
+## Install
 
-## A word of warning
+### Requirements
 
-This is a personal project, built for one machine (CachyOS, KDE Plasma 6.8, NVIDIA, two monitors).
-It works there every day, but:
-
-- The main screen is assumed to be named **`DP-2`** (the dock, power menu, settings and wallpaper colour use it).
-  On another setup, change that name in the QML files.
-- The updater only knows Arch-based systems (pacman, paru, Flatpak).
-- The lock screen relies on how Plasma 6.8 loads its lock screen; a big Plasma update may break it.
-  KDE's own lock screen comes back with `obelisk-lock off`.
-
-[`STATUS.md`](STATUS.md) has the build notes, measurements and known gaps for every part.
-
-## Requirements
-
-- KDE Plasma 6 (Wayland session) with KWin
-- [Quickshell](https://quickshell.org) 0.3+, Qt 6 (`qt6-shadertools` for the wallpaper shader, `qt6-multimedia` for video wallpapers)
-- The Inter font
+- KDE Plasma 6 in a **Wayland** session, with KWin
+- [Quickshell](https://quickshell.org) 0.3 or newer and Qt 6 (`qt6-shadertools` for the
+  generated wallpapers, `qt6-multimedia` for video wallpapers)
+- The [Inter](https://rsms.me/inter/) font
 - `wl-clipboard`, `cliphist`, ImageMagick, Python 3 with `dbus-python`
+- For Files: PyQt6 and PyGObject (`python-pyqt6`, `python-gobject`), `ffmpegthumbnailer` for video thumbnails
 - For the updater: `pacman-contrib`, `paru`, `flatpak`, polkit
 
-## Install
+### Steps
 
 ```bash
 git clone https://github.com/ProfetGit/obelisk ~/obelisk
 ~/obelisk/tools/obelisk install    # links the config, installs the KWin script, effect and switcher
-obelisk on                         # stop Plasma's shell, start Obelisk
+obelisk on                         # stops Plasma's shell and starts Obelisk
 ```
 
-Switch back at any time:
+Plasma's own panels come back at any time:
 
 ```bash
-obelisk off                        # Plasma's own panels and desktop return
+obelisk off
 ```
 
-Optional lock screen:
+Optional parts:
 
 ```bash
-~/obelisk/tools/obelisk-lock install   # use the Obelisk lock screen
-obelisk-lock preview /tmp/lock         # look at it safely in a hidden test session
-obelisk-lock off                       # back to Plasma's lock screen
+~/obelisk/files/install.sh         # Obelisk Files as the only file manager and file picker
+~/obelisk/tools/obelisk-lock install   # the Obelisk lock screen (obelisk-lock off undoes it)
 ```
+
+### Screens
+
+The dock, launcher, settings and pop-ups live on your **main screen**: the largest one, unless
+you choose another in `~/.config/obelisk/settings.json`:
+
+```json
+{ "mainScreen": "DP-2" }
+```
+
+(`OBELISK_MAIN_SCREEN=HDMI-A-1` works too.) Screen names are listed by `kscreen-doctor -o`.
 
 ## Keys
 
 | Key | Opens |
 |---|---|
-| Meta (tap) or Meta+S | Launcher |
-| Meta+A | Control center |
-| Meta+V | Clipboard history |
-| Meta+Esc | Power menu |
-| Meta+Shift+W | Wallpaper picker |
-| Meta+, | Settings |
-| Meta+1 … 9 | Dock apps |
+| <kbd>Meta</kbd> (tap) or <kbd>Meta</kbd> + <kbd>S</kbd> | Launcher |
+| <kbd>Meta</kbd> + <kbd>A</kbd> | Control center |
+| <kbd>Meta</kbd> + <kbd>E</kbd> | Files (with `files/install.sh`) |
+| <kbd>Meta</kbd> + <kbd>V</kbd> | Clipboard history |
+| <kbd>Meta</kbd> + <kbd>Esc</kbd> | Power menu |
+| <kbd>Meta</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> | Wallpaper picker |
+| <kbd>Meta</kbd> + <kbd>,</kbd> | Settings |
+| <kbd>Meta</kbd> + <kbd>1</kbd> … <kbd>9</kbd> | Dock apps |
 
-Change them in KDE's System Settings → Shortcuts → KWin (they start with "Obelisk:").
+Change them in System Settings → Shortcuts → KWin; they all start with "Obelisk:".
+
+## Obelisk Files
+
+A file manager and file picker in the same style as the shell (`files/`, PyQt6 + QML, with
+Gio underneath). `files/install.sh` makes it the only one on the system:
+
+- it opens folders for every app (`inode/directory`) and answers "show in folder"
+  (`org.freedesktop.FileManager1`);
+- it is the open / save window of apps that use the desktop portal (most browsers and
+  Electron apps right away; KDE and GTK apps after the next login);
+- <kbd>Meta</kbd> + <kbd>E</kbd> opens it;
+- other file managers stay installed but are hidden from menus;
+- `files/install.sh --uninstall` puts everything back as it was.
+
+Grid and list views with thumbnails, a sidebar with places, drives and bookmarks, full
+keyboard navigation, drag and drop between apps, copy / move with progress and undo, trash
+with restore, and a custom title bar. It starts in about a third of a second and lists a
+folder of 10,000 files in about a tenth.
+
+## How it's built
+
+```
+shell.qml        entry point: one bar, dock, wallpaper … per screen
+bar/ dock/ launcher/ popouts/ notifs/ osd/ power/ session/ settings/ wallpaper/ …
+services/        singletons: audio, media, stats, tasks, notifications, wallpaper, config
+components/      shared building blocks (islands, menus, icons, motion)
+theme/Theme.qml  every colour, size and animation curve
+kwin/            KWin script (shortcuts), window effect, Alt+Tab switcher
+lockscreen/      Plasma lock screen package
+files/           Obelisk Files and its portal / file-manager service
+tools/           command-line helpers (install, updater, recolour, clipboard, showcase …)
+```
+
+The shell talks to KWin through a small D-Bus hub, follows the accent from
+`~/.config/obelisk/colors.json`, and keeps every setting in `~/.config/obelisk/settings.json`,
+which it watches and saves live. [`STATUS.md`](STATUS.md) has the build notes,
+measurements and known gaps for every part.
+
+The clips on this page are recorded by [`tools/showcase`](tools/showcase): the real shell runs
+in a hidden nested KWin session with a throw-away demo home, private audio and invented
+files, is driven through its IPC, and is captured from KWin at 60 fps. The banner is a QML
+scene rendered frame by frame.
+
+## A word of warning
+
+This is a personal project, built for and used every day on one machine (CachyOS, Plasma 6.8,
+NVIDIA, two monitors). It should work elsewhere, but:
+
+- the updater only knows Arch-based systems (pacman, paru, Flatpak);
+- the lock screen relies on how Plasma 6.8 loads its lock screen; a big Plasma update may
+  break it, and `obelisk-lock off` brings KDE's back;
+- Quickshell is young and moves fast; if a part stops loading after an update,
+  `obelisk log` shows why.
+
+Issues and pull requests are welcome.
 
 ## Licence
 
-GPL-3.0-or-later, see [`LICENSE`](LICENSE). A few lock screen files are adapted from KDE Plasma (GPL-2.0-or-later)
-and keep their original headers.
+GPL-3.0-or-later, see [`LICENSE`](LICENSE). A few lock screen files are adapted from KDE Plasma
+(GPL-2.0-or-later) and keep their original headers.

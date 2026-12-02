@@ -9,7 +9,7 @@ import org.kde.taskmanager as TM
 PanelWindow {
     id: bar
     required property ShellScreen modelData
-    readonly property bool primary: modelData.name === "DP-2"
+    readonly property bool primary: modelData.name === Config.mainScreen
     readonly property bool awake: !GameMode.sleeping
     // Docked (a window touches the bar): one solid strip, islands centred in it.
     readonly property int islandTop: docked ? Math.round(Theme.bar.top / 2) : Theme.bar.top

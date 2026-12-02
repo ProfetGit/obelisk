@@ -12,7 +12,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool want: Ui.open === "power" && modelData.name === "DP-2"
+    readonly property bool want: Ui.open === "power" && modelData.name === Config.mainScreen
 
     screen: modelData
     anchors { top: true; bottom: true; left: true; right: true }
@@ -67,7 +67,7 @@ PanelWindow {
     property bool dry: false
     IpcHandler {
         target: "power"
-        enabled: win.modelData.name === "DP-2"
+        enabled: win.modelData.name === Config.mainScreen
         function preview(i: int): void { win.dry = true; Ui.show("power"); win.sel = i; win.activate(i); }
         function state(): string { return JSON.stringify({ open: win.want, sel: win.sel, armed: win.armed?.key ?? "", progress: win.progress.toFixed(2), dry: win.dry, firmware: win.firmwareOk }); }
     }

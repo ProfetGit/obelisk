@@ -14,7 +14,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool main: modelData.name === "DP-2"
+    readonly property bool main: modelData.name === Config.mainScreen
     readonly property bool on: Session.active
     readonly property bool full: on && !Session.aside
     readonly property string phase: Session.phase

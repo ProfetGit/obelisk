@@ -15,7 +15,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool want: Ui.open === "settings" && modelData.name === "DP-2"
+    readonly property bool want: Ui.open === "settings" && modelData.name === Config.mainScreen
 
     screen: modelData
     anchors { top: true; bottom: true; left: true; right: true }
@@ -136,7 +136,7 @@ PanelWindow {
 
     IpcHandler {
         target: "settings"
-        enabled: win.modelData.name === "DP-2"
+        enabled: win.modelData.name === Config.mainScreen
         function open(): void { Ui.show("settings"); }
         function close(): void { if (Ui.open === "settings") Ui.close(); }
         function page(name: string): void {

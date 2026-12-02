@@ -14,7 +14,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool want: Ui.open === "wallpaper" && modelData.name === "DP-2"
+    readonly property bool want: Ui.open === "wallpaper" && modelData.name === Config.mainScreen
 
     screen: modelData
     anchors { top: true; bottom: true; left: true; right: true }
@@ -225,7 +225,7 @@ PanelWindow {
     // `qs ipc -c obelisk call picker colour <name>` / `picker search <text>` open it filtered (tests).
     IpcHandler {
         target: "picker"
-        enabled: win.modelData.name === "DP-2"
+        enabled: win.modelData.name === Config.mainScreen
         function colour(name: string): int { Ui.show("wallpaper"); search.text = ""; win.colour = name; return win.entries.length; }
         function search(text: string): int { Ui.show("wallpaper"); win.colour = ""; search.text = text; return win.entries.length; }
     }

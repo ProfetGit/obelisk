@@ -13,7 +13,7 @@ import qs.components
 PanelWindow {
     id: host
     required property ShellScreen modelData
-    readonly property bool primary: modelData.name === "DP-2"
+    readonly property bool primary: modelData.name === Config.mainScreen
     readonly property int barHeight: 42
 
     readonly property var pages: [stats, control, calendar, windowMenu, updates]

@@ -12,7 +12,7 @@ import qs.components
 PanelWindow {
     id: dock
     required property ShellScreen modelData
-    readonly property bool primary: modelData.name === "DP-2"
+    readonly property bool primary: modelData.name === Config.mainScreen
 
     readonly property int panelHeight: 64
     readonly property int gap: 8

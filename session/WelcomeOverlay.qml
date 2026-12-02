@@ -13,7 +13,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool main: modelData.name === "DP-2"
+    readonly property bool main: modelData.name === Config.mainScreen
     readonly property bool revealing: Welcome.phase === "reveal"
 
     screen: modelData

@@ -11,7 +11,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool primary: modelData.name === "DP-2"
+    readonly property bool primary: modelData.name === Config.mainScreen
     readonly property int maxShown: 4
 
     screen: modelData

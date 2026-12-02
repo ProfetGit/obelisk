@@ -103,6 +103,25 @@ reload_portal() {
     systemctl --user restart xdg-desktop-portal.service
 }
 
+shortcut() {
+    python3 - "$1" <<'PY' >/dev/null 2>&1 || echo "note: could not set Meta+E (kglobalaccel not reachable)"
+import sys, dbus
+g = dbus.Interface(dbus.SessionBus().get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+keys = lambda *c: dbus.Array([dbus.Struct((dbus.Array([dbus.Int32(x), 0, 0, 0], signature="i"),)) for x in c], signature="(ai)")
+ours = ["obelisk-files.desktop", "_launch", "Files", "Launch Files"]
+if sys.argv[1] == "install":
+    for comp in ("org.gnome.Nautilus.desktop", "org.kde.dolphin.desktop"):
+        try:
+            g.setForeignShortcutKeys([comp, "_launch", "", ""], keys())
+        except dbus.DBusException:
+            pass
+    g.doRegister(ours)
+    g.setForeignShortcutKeys(ours, keys(0x10000000 + 0x45))
+else:
+    g.setForeignShortcutKeys(ours, keys())
+PY
+}
+
 titlebar_group() {
     local i=0
     while [ "$(kreadconfig6 --file darklyrc --group "Windeco Exception $i" --key ExceptionPattern)" != "" ]; do
@@ -168,6 +187,7 @@ install() {
     command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
     reload_portal
     titlebar install
+    shortcut install
 
     echo "inode/directory -> $(xdg-mime query default inode/directory)"
     echo "installed. Environment variables apply from the next login."
@@ -200,6 +220,7 @@ uninstall() {
     command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
     reload_portal
     titlebar uninstall
+    shortcut uninstall
 
     echo "inode/directory -> $(xdg-mime query default inode/directory)"
     echo "uninstalled. Backups kept in $BACKUPS."

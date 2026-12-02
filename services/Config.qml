@@ -11,6 +11,19 @@ Singleton {
     property alias settings: settingsAdapter
     property alias colors: colorsAdapter
 
+    // The screen that gets the dock, launcher, settings and pop-ups: the "mainScreen"
+    // setting, else $OBELISK_MAIN_SCREEN, else the largest screen.
+    readonly property string mainScreen: {
+        const screens = Quickshell.screens;
+        const want = settingsAdapter.mainScreen || Quickshell.env("OBELISK_MAIN_SCREEN") || "";
+        let best = null;
+        for (const s of screens) {
+            if (s.name === want) return want;
+            if (!best || s.width * s.height > best.width * best.height) best = s;
+        }
+        return best ? best.name : "";
+    }
+
     FileView {
         path: root.dir + "/settings.json"
         watchChanges: true
@@ -24,6 +37,7 @@ Singleton {
         JsonAdapter {
             id: settingsAdapter
             property real animSpeed: 1.0
+            property string mainScreen: ""     // empty = the largest screen
             property int dockHideDelay: 400
             property bool islandMusic: true
             property bool islandStats: true

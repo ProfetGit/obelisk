@@ -10,7 +10,7 @@ Singleton {
 
     readonly property string tool: Quickshell.shellDir + "/tools/wallpapers"
     readonly property string dir: Config.settings.wallpaperDir || Quickshell.env("HOME") + "/Pictures/Wallpapers"
-    readonly property string fallback: dir + "/Lucid Aurora/07. Lucid Aurora.png"
+    readonly property string fallback: "flow:contour-mono"
     readonly property string current: Config.settings.wallpaper || fallback
 
     // mode: 0 silk, 1 aurora, 2 contours. accent is what the shell takes on.
@@ -37,7 +37,7 @@ Singleton {
     }
 
     // The main screen decides the shell's colours.
-    readonly property string primary: "DP-2"
+    readonly property string primary: Config.mainScreen
     function sourceFor(screen) { return Config.settings.wallpaperScreens?.[screen] || current; }
     function onlyOn(screen) {
         const o = Config.settings.wallpaperScreens || {};

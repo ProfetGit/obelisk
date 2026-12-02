@@ -85,7 +85,7 @@ PanelWindow {
     // `qs ipc -c obelisk call wallpaper grab <file>`: save what DP-2 shows (tests).
     IpcHandler {
         target: "wallpaper"
-        enabled: win.modelData.name === "DP-2"
+        enabled: win.modelData.name === Config.mainScreen
         function grab(file: string): void { view.grabToImage(r => r.saveToFile(file), Qt.size(view.width / 2, view.height / 2)); }
         function set(src: string): string { if (src) Wallpaper.set(src); return Wallpaper.current; }
         function setOn(src: string, screen: string): string { Wallpaper.set(src, screen); return JSON.stringify(Config.settings.wallpaperScreens); }

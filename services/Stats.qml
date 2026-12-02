@@ -43,6 +43,20 @@ Singleton {
     FileView { id: infoFile; path: "/proc/cpuinfo"; blockLoading: true }
     FileView { id: tempFile; path: root._k10 ? root._k10 + "/temp1_input" : ""; blockLoading: true }
 
+    // Showcase recordings (tools/showcase): calm, plausible numbers instead of whatever
+    // the recording machine happens to be doing. Never set in normal use.
+    readonly property bool demo: Quickshell.env("OBELISK_DEMO_STATS") === "1"
+    function demoValues() {
+        const t = Date.now() / 1000;
+        cpu = 7 + 3 * Math.sin(t / 3.1) + 2 * Math.sin(t / 1.3);
+        cpuTemp = 46 + Math.sin(t / 7);
+        gpu = 5 + 2 * Math.sin(t / 2.3);
+        gpuTemp = 41 + Math.sin(t / 9);
+        ramUsedGb = Math.min(ramUsedGb, 9.4 + 0.1 * Math.sin(t / 11));
+        swapUsedGb = 0;
+        cores = cores.map((c, i) => 4 + 6 * Math.abs(Math.sin(t / (1.7 + i * 0.37))));
+    }
+
     function push(list, v) {
         const a = list.slice(Math.max(0, list.length - historySize + 1));
         a.push(v);
@@ -89,6 +103,7 @@ Singleton {
             cpuGhz = mhz.length ? Math.max(...mhz) / 1000 : 0;
         }
 
+        if (demo) demoValues();
         if (_ready) {
             cpuHistory = push(cpuHistory, cpu);
             gpuHistory = push(gpuHistory, gpu);
@@ -168,6 +183,7 @@ Singleton {
                 root.vramTotalGb = v[3] / 1024;
                 root.gpuWatts = v[4];
                 root.gpuMhz = v[5];
+                if (root.demo) root.demoValues();
             }
         }
     }

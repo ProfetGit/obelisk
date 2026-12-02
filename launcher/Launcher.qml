@@ -10,7 +10,7 @@ import qs.components
 PanelWindow {
     id: win
     required property ShellScreen modelData
-    readonly property bool want: Ui.open === "launcher" && modelData.name === "DP-2"
+    readonly property bool want: Ui.open === "launcher" && modelData.name === Config.mainScreen
     readonly property bool searching: input.text.trim() !== ""
     readonly property int cols: 6
 

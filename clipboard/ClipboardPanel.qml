@@ -16,7 +16,7 @@ PanelWindow {
     readonly property bool hasPoint: Ui.clipX >= 0
     readonly property bool onThisScreen: hasPoint
         ? Ui.clipX >= modelData.x && Ui.clipX < modelData.x + modelData.width && Ui.clipY >= modelData.y && Ui.clipY < modelData.y + modelData.height
-        : modelData.name === "DP-2"
+        : modelData.name === Config.mainScreen
     readonly property bool want: Ui.open === "clipboard" && onThisScreen
 
     screen: modelData
