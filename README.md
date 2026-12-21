@@ -16,6 +16,8 @@
   <a href="#install">Install</a> ·
   <a href="#keys">Keys</a> ·
   <a href="#obelisk-files">Files</a> ·
+  <a href="#assistant">Assistant</a> ·
+  <a href="#downloads">Downloads</a> ·
   <a href="#how-its-built">How it's built</a>
 </p>
 
@@ -81,7 +83,9 @@ from your wallpaper. Motion glides in and settles, with no bounce.
 | Part | What it does |
 |---|---|
 | **Top bar** | Floating "islands": launcher and the active app, now playing (cover, title, controls), CPU / GPU / memory with temperatures, tray, clock and calendar, quick status icons. When a window touches the top, the islands settle into one solid strip |
-| **Dock** | Pinned and running apps; hides when a window is in the way and comes back from the bottom edge |
+| **Dock** | Pinned and running apps; hides when a window is in the way and comes back from the bottom edge. Hovering an icon shows [live window previews](#dock-previews) |
+| **Assistant** | An AI side panel that can answer, look things up and work on the PC, see [Assistant](#assistant) |
+| **Downloads** | A download manager with live progress in the top bar, see [Downloads](#downloads) |
 | **Launcher** | Apps ranked by use, calculator, files, Steam games, settings pages, web search, lock / sleep / restart |
 | **Control center** | Volume and output device, microphone, volume per app, network, night light, do not disturb, keep awake, now playing, notification history |
 | **Notifications and pop-ups** | Grouped notifications with sound, plus volume, microphone and media pop-ups |
@@ -113,12 +117,14 @@ from your wallpaper. Motion glides in and settles, with no bounce.
 - `wl-clipboard`, `cliphist`, ImageMagick, Python 3 with `dbus-python`
 - For Files: PyQt6 and PyGObject (`python-pyqt6`, `python-gobject`), `ffmpegthumbnailer` for video thumbnails
 - For the updater: `pacman-contrib`, `paru`, `flatpak`, polkit
+- For dock previews: `kpipewire` and `plasma-workspace` (part of a normal Plasma install)
+- For the assistant: [Claude Code](https://code.claude.com) signed in; the rest is optional, see [Assistant](#assistant)
 
 ### Steps
 
 ```bash
 git clone https://github.com/ProfetGit/obelisk ~/obelisk
-~/obelisk/tools/obelisk install    # links the config, installs the KWin script, effect and switcher
+~/obelisk/tools/obelisk install    # links the config, installs the KWin parts and preview permission
 obelisk on                         # stops Plasma's shell and starts Obelisk
 ```
 
@@ -133,6 +139,8 @@ Optional parts:
 ```bash
 ~/obelisk/files/install.sh         # Obelisk Files as the only file manager and file picker
 ~/obelisk/tools/obelisk-lock install   # the Obelisk lock screen (obelisk-lock off undoes it)
+~/obelisk/tools/obelisk-idm/install.sh  # the download manager for the Zen browser
+~/obelisk/tools/obelisk install-root-helper   # root-owned copy of the updater's root half (asks for sudo)
 ```
 
 ### Screens
@@ -154,6 +162,9 @@ you choose another in `~/.config/obelisk/settings.json`:
 | <kbd>Meta</kbd> + <kbd>A</kbd> | Control center |
 | <kbd>Meta</kbd> + <kbd>E</kbd> | Files (with `files/install.sh`) |
 | <kbd>Meta</kbd> + <kbd>V</kbd> | Clipboard history |
+| <kbd>Meta</kbd> + <kbd>Z</kbd> | Assistant |
+| <kbd>Meta</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | Ask about a part of the screen |
+| <kbd>Meta</kbd> + <kbd>X</kbd> | Ask about highlighted text |
 | <kbd>Meta</kbd> + <kbd>Esc</kbd> | Power menu |
 | <kbd>Meta</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> | Wallpaper picker |
 | <kbd>Meta</kbd> + <kbd>,</kbd> | Settings |
@@ -179,6 +190,46 @@ keyboard navigation, drag and drop between apps, copy / move with progress and u
 with restore, and a custom title bar. It starts in about a third of a second and lists a
 folder of 10,000 files in about a tenth.
 
+## Assistant
+
+<kbd>Meta</kbd> + <kbd>Z</kbd> opens a side panel for talking to an AI, and it can stay pinned next
+to your windows. Answers keep coming while the panel is closed; a dot on the bar button tells you.
+
+- **Brains:** Claude, plus Codex, Antigravity and a local [Ollama](https://ollama.com) model when
+  they are installed. Private chats stay on the local model, which can only talk.
+- **It shows things:** maps, weather, web pictures, videos, charts, timers, shopping cards, files,
+  sounds and 3D models appear as cards in the chat.
+- **You stay in charge:** looking is allowed, changes ask with *Allow / No*, and commands that need
+  root are refused. An activity log lists every step, and most file changes can be undone.
+  *Full access* turns the questions off; it is off until you switch it on.
+- **Memory:** short notes about you between chats, all visible and removable, or switched off.
+- **Connections:** add your own MCP servers, each with its own on / off and trust.
+- **Voice:** typing by voice (`whisper.cpp` with the `small.en` model) and reading aloud (`espeak-ng`).
+
+The questions, activity log, undo, connections and browser control work with Claude. Codex and
+Antigravity can't ask step by step, so they run in a `bubblewrap` fence that hides your home folder
+(*Full access* removes it). Chats are kept in `~/.local/state/obelisk/ai/`; what you send to Claude,
+Codex or Antigravity goes to that company's service.
+
+## Downloads
+
+Obelisk has its own download manager, set up for the [Zen](https://zen-browser.app) browser. A small
+extension hands each download to a background service, which fetches it in up to 8 parts at once,
+picks up where it left off after a crash or restart, and saves to `~/Downloads`. The top bar shows
+live progress; hover it for the list.
+
+`tools/obelisk-idm/install.sh` sets up the service and prints the last steps for your browser
+profile. The extension is unsigned, so the profile has to allow unsigned extensions, and it passes
+the cookies of the site you download from to the service on your own PC, so that downloads behind a
+login work.
+
+## Dock previews
+
+Rest the pointer on a dock icon to see live pictures of that app's windows, minimized ones marked.
+Click one to switch to it, middle-click or press its cross to close it. The pictures are only
+streamed while the card is open. KWin versions that restrict window capture need to be told that
+Quickshell may use it; `obelisk install` adds the two small files for that.
+
 ## How it's built
 
 ```
@@ -195,8 +246,8 @@ tools/           command-line helpers (install, updater, recolour, clipboard, sh
 
 The shell talks to KWin through a small D-Bus hub, follows the accent from
 `~/.config/obelisk/colors.json`, and keeps every setting in `~/.config/obelisk/settings.json`,
-which it watches and saves live. [`STATUS.md`](STATUS.md) has the build notes,
-measurements and known gaps for every part.
+which it watches and saves live. [`STATUS.md`](STATUS.md) lists the known limits
+and links to the build notes and measurements of every part in [`docs/status/`](docs/status).
 
 The clips on this page are recorded by [`tools/showcase`](tools/showcase): the real shell runs
 in a hidden nested KWin session with a throw-away demo home, private audio and invented
