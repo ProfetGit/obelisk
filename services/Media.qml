@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
 
 Singleton {
@@ -13,10 +14,19 @@ Singleton {
     readonly property bool playing: active?.isPlaying ?? false
     readonly property string title: active?.trackTitle ?? ""
     readonly property string artist: active?.trackArtist ?? ""
+    readonly property string album: active?.trackAlbum ?? ""
     readonly property string art: active?.trackArtUrl ?? ""
     readonly property real length: active?.length ?? 0
     property real position: 0
     readonly property real progress: length > 0 ? Math.min(1, position / length) : 0
+    readonly property real volume: active?.volume ?? 1
+    readonly property bool canSeek: active?.canSeek ?? false
+    readonly property bool shuffle: active?.shuffle ?? false
+    readonly property int loopState: active?.loopState ?? MprisLoopState.None
+    readonly property bool isCadenceActive: active !== null && isCadence(active)
+    readonly property bool liked: (active?.metadata?.["xesam:userRating"] ?? 0) >= 0.9
+    property real _lastVolume: 0.8
+    property var albums: []
 
     function isCadence(p) {
         const s = ((p.identity || "") + " " + (p.desktopEntry || "") + " " + (p.dbusName || "")).toLowerCase();
@@ -100,6 +110,61 @@ Singleton {
     function next() { active?.next(); }
     function previous() { active?.previous(); }
     function raise() { if (active?.canRaise) active.raise(); }
+
+    function setVolume(v) {
+        if (!active) return;
+        const clamped = Math.max(0, Math.min(1, v));
+        if (clamped > 0) _lastVolume = clamped;
+        active.volume = clamped;
+    }
+    function toggleMute() {
+        if (!active) return;
+        if (isCadenceActive) { Quickshell.execDetached(["cadence", "ctl", "mute"]); return; }
+        if (volume > 0) { _lastVolume = volume; active.volume = 0; }
+        else active.volume = _lastVolume > 0 ? _lastVolume : 0.8;
+    }
+    function seek(sec) {
+        if (!active || !active.canSeek) return;
+        const clamped = Math.max(0, Math.min(length, sec));
+        active.seek(clamped - position);
+        position = clamped;
+    }
+    function toggleShuffle() {
+        if (!active) return;
+        if (isCadenceActive) Quickshell.execDetached(["cadence", "ctl", "shuffle"]);
+        else active.shuffle = !active.shuffle;
+    }
+    function cycleRepeat() {
+        if (!active) return;
+        if (isCadenceActive) { Quickshell.execDetached(["cadence", "ctl", "repeat"]); return; }
+        if (active.loopState === MprisLoopState.None) active.loopState = MprisLoopState.Playlist;
+        else if (active.loopState === MprisLoopState.Playlist) active.loopState = MprisLoopState.Track;
+        else active.loopState = MprisLoopState.None;
+    }
+    function toggleLike() {
+        if (isCadenceActive) Quickshell.execDetached(["cadence", "ctl", "like"]);
+    }
+    function refreshAlbums() {
+        if (!cadence || albumsProc.running) return;
+        albumsProc.running = true;
+    }
+    function playAlbum(href) {
+        if (!href) return;
+        Quickshell.execDetached(["cadence", "ctl", "play-album", href]);
+    }
+
+    Process {
+        id: albumsProc
+        command: ["cadence", "ctl", "albums"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const parsed = JSON.parse(text);
+                    if (Array.isArray(parsed)) root.albums = parsed;
+                } catch (e) {}
+            }
+        }
+    }
 
     Timer {
         interval: 1000

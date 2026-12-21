@@ -3,26 +3,15 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
-import Quickshell.Bluetooth
 
-// Quick toggles: network, Bluetooth, night light, do not disturb, keep awake.
+// Quick toggles: network, night light, do not disturb, keep awake.
 // Desktop PC: no power-profile, battery or brightness controls on purpose.
 Singleton {
     id: root
 
     // ---- network ----
     readonly property var devices: Networking.devices.values
-    readonly property var wifiDevice: devices.find(d => d.type === DeviceType.Wifi) ?? null
     readonly property var wiredDevice: devices.find(d => d.type === DeviceType.Wired && d.connected) ?? devices.find(d => d.type === DeviceType.Wired) ?? null
-    readonly property var wifiNetwork: wifiDevice ? (wifiDevice.networks.values.find(n => n.connected) ?? null) : null
-    readonly property bool wifiOn: Networking.wifiEnabled
-    function toggleWifi() { Networking.wifiEnabled = !Networking.wifiEnabled; }
-
-    // ---- bluetooth ----
-    readonly property var btAdapter: Bluetooth.defaultAdapter
-    readonly property bool btOn: btAdapter?.enabled ?? false
-    readonly property var btConnected: btAdapter ? btAdapter.devices.values.filter(d => d.connected) : []
-    function toggleBluetooth() { if (btAdapter) btAdapter.enabled = !btAdapter.enabled; }
 
     // ---- night light (KWin) ----
     property bool nightLight: false

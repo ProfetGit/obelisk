@@ -9,8 +9,13 @@ import qs.updater
 Island {
     id: root
     property bool withControls: true
+    kind: "clock"
     padding: 4
     spacing: 2
+    readonly property bool showTime: Config.settings.barTime || Config.settings.clockDate
+    readonly property bool alerts: withControls && Config.settings.barAlerts
+    shown: showTime || (withControls && (Config.settings.barVolume || Config.settings.barControls
+           || (alerts && (Audio.recorders.length > 0 || Sys.dnd || Sys.keepAwake || !(Sys.wiredDevice?.connected ?? true)))))
 
     SystemClock { id: clock; enabled: !GameMode.sleeping; precision: Config.settings.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes }
 
@@ -32,35 +37,35 @@ Island {
         }
     }
 
-    UpdatesStatus { island: root; visible: root.withControls && wanted }
+    UpdatesStatus { island: root; visible: root.alerts && wanted }
     Status {
-        visible: root.withControls && Audio.recorders.length > 0
+        visible: root.alerts && Audio.recorders.length > 0
         icon: "mic"
         alert: true
         color: Theme.color.danger
         tooltip: "Microphone in use: " + Audio.recorders.map(n => Audio.streamLabel(n)).join(", ")
     }
     Status {
-        visible: root.withControls && Sys.headsetBattery >= 0 && Sys.headsetBattery <= 20
+        visible: root.alerts && Sys.headsetBattery >= 0 && Sys.headsetBattery <= 20
         icon: "headset"
         alert: true
         color: Theme.color.danger
         tooltip: (Sys.headsetName || "Headset") + " battery low: " + Sys.headsetBattery + "%"
     }
     Status {
-        visible: root.withControls && Sys.dnd
+        visible: root.alerts && Sys.dnd
         icon: "bellOff"
         color: Theme.color.textDim
         tooltip: Sys.dndUntil ? "Do not disturb until " + Qt.formatTime(new Date(Sys.dndUntil), "HH:mm") : "Do not disturb is on"
     }
     Status {
-        visible: root.withControls && Sys.keepAwake
+        visible: root.alerts && Sys.keepAwake
         icon: "coffee"
         color: Theme.color.textDim
         tooltip: "Keep awake is on: the screen won't turn off"
     }
     Status {
-        visible: root.withControls && Sys.wifiDevice === null && !(Sys.wiredDevice?.connected ?? true)
+        visible: root.alerts && !(Sys.wiredDevice?.connected ?? true)
         icon: "ethernet"
         alert: true
         color: Theme.color.danger
@@ -69,7 +74,7 @@ Island {
 
     // Volume: scroll to change, middle-click to mute, click for sound settings.
     IconButton {
-        visible: root.withControls
+        visible: root.withControls && Config.settings.barVolume
         anchors.verticalCenter: parent.verticalCenter
         iconSize: 16
         icon: Audio.muted || Audio.volume === 0 ? "volMute" : Audio.volume < 0.4 ? "volLow" : "volHigh"
@@ -80,7 +85,7 @@ Island {
     }
 
     Item {
-        visible: root.withControls
+        visible: root.withControls && Config.settings.barVolume && root.showTime
         anchors.verticalCenter: parent.verticalCenter
         width: 11
         height: 14
@@ -90,6 +95,7 @@ Island {
     // Date and time: click for the calendar.
     Item {
         id: timeBox
+        visible: root.showTime
         anchors.verticalCenter: parent.verticalCenter
         implicitWidth: timeRow.implicitWidth
         implicitHeight: 26
@@ -115,6 +121,7 @@ Island {
             }
             StyledText {
                 id: timeText
+                visible: Config.settings.barTime
                 anchors.verticalCenter: parent.verticalCenter
                 text: Qt.formatDateTime(clock.date, (Config.settings.clock24h ? "HH:mm" : "h:mm") + (Config.settings.clockSeconds ? ":ss" : "") + (Config.settings.clock24h ? "" : " AP"))
                 font.weight: Font.DemiBold
@@ -131,7 +138,7 @@ Island {
     }
 
     IconButton {
-        visible: root.withControls
+        visible: root.withControls && Config.settings.barControls
         anchors.verticalCenter: parent.verticalCenter
         icon: "sliders"
         iconSize: 15

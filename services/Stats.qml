@@ -6,7 +6,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property bool enabled: Config.settings.islandStats && !GameMode.sleeping
+    readonly property bool enabled: BarLayout.has("stats") && !GameMode.sleeping
     readonly property bool detailed: Ui.open === "stats"
     readonly property int historySize: 60
 

@@ -22,7 +22,10 @@ Singleton {
     readonly property var defaults: ({
         look: { accentFromWallpaper: true, appsFollowAccent: true, animSpeed: 1.0, welcome: true },
         wallpaper: { wallpaperFit: "fill", wallpaperMotion: true, wallpaperFps: 120, wallpaperSlideshow: 0 },
-        panels: { islandMusic: true, islandStats: true, clock24h: true, clockSeconds: false, clockDate: true, dockHideDelay: 400, sleepWhenGaming: true },
+        panels: { dockHideDelay: 400, sleepWhenGaming: true },
+        topbar: { barLayout: {}, islandMusic: true, islandStats: true, clock24h: true, clockSeconds: false, clockDate: true, barAppsButton: true, barAiButton: true, barAppsName: true,
+                  barStatCpu: true, barStatGpu: true, barStatRam: true, barStatTemps: true, barTime: true, barVolume: true, barAlerts: true, barControls: true,
+                  barHiddenTray: [], barShortcuts: ["action:screenshot", "action:clipboard", "action:lock"] },
         notifications: { dnd: false, dndUntil: 0, notifSound: true },
         launcher: { webSearch: "https://www.google.com/search?q=%s", clipAutoPaste: true }
     })

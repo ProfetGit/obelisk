@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Inspect and uninstall applications launched from .desktop entries.
+
+  map                                     print JSON { desktopId: { kind, target, label } }
+  run <kind> <target> <desktopId> <name>  uninstall the application and notify on result
+
+Supported kinds: pacman (Arch/AUR via pkexec), flatpak-user, flatpak-system,
+appimage (moves .AppImage and its local .desktop files to Trash), steam.
+"""
+import glob
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+
+def xdg_data_home():
+    return os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+
+
+def desktop_id(base, path):
+    rel = os.path.relpath(path, base)
+    return rel[:-len(".desktop")].replace(os.sep, "-")
+
+
+def desktop_candidates(base, did):
+    yield os.path.join(base, did + ".desktop")
+    if "-" in did:
+        yield os.path.join(base, did.replace("-", os.sep) + ".desktop")
+
+
+def read_desktop_entry(path):
+    """Return dict with keys exec, flatpak from [Desktop Entry]."""
+    info = {"exec": "", "flatpak": ""}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            sec = ""
+            for line in f:
+                s = line.strip()
+                if s.startswith("["):
+                    sec = s
+                elif sec == "[Desktop Entry]":
+                    if s.startswith("Exec=") and not info["exec"]:
+                        info["exec"] = s[5:].strip()
+                    elif s.startswith("X-Flatpak=") and not info["flatpak"]:
+                        info["flatpak"] = s[10:].strip()
+    except OSError:
+        pass
+    return info
+
+
+def split_exec(exec_str):
+    if not exec_str:
+        return []
+    try:
+        tokens = shlex.split(exec_str)
+    except ValueError:
+        tokens = exec_str.split()
+    i = 0
+    if i < len(tokens) and os.path.basename(tokens[i]) == "env":
+        i += 1
+        while i < len(tokens) and "=" in tokens[i] and not tokens[i].startswith("/"):
+            i += 1
+    return tokens[i:]
+
+
+def flatpak_id_from_file(path, did):
+    real = os.path.realpath(path)
+    m = re.search(r"/app/([^/]+)/", real)
+    if m:
+        return m.group(1)
+    return read_desktop_entry(path)["flatpak"] or did
+
+
+def build_map():
+    out = {}
+    data_home = xdg_data_home()
+
+    # Follow XDG_DATA_DIRS precedence: user flatpak, system flatpak, /usr/local, /usr.
+    flatpak_dirs = (
+        ("flatpak-user", os.path.join(data_home, "flatpak", "exports", "share", "applications")),
+        ("flatpak-system", "/var/lib/flatpak/exports/share/applications"),
+    )
+    for scope, d in flatpak_dirs:
+        if not os.path.isdir(d):
+            continue
+        for p in glob.glob(os.path.join(d, "**", "*.desktop"), recursive=True):
+            did = desktop_id(d, p)
+            if did in out:
+                continue
+            fid = flatpak_id_from_file(p, did)
+            out[did] = {"kind": scope, "target": fid, "label": fid}
+
+    sys_paths = []
+    for d in ("/usr/local/share/applications", "/usr/share/applications"):
+        if os.path.isdir(d):
+            for p in glob.glob(os.path.join(d, "**", "*.desktop"), recursive=True):
+                sys_paths.append((d, p))
+
+    if sys_paths:
+        r = subprocess.run(
+            ["pacman", "-Qo"] + [p for _, p in sys_paths],
+            capture_output=True, text=True, env=ENV, errors="replace",
+        )
+        by_path = {}
+        for line in r.stdout.splitlines():
+            m = re.match(r"^(.+?) is owned by (\S+) \S+$", line)
+            if m:
+                by_path[m.group(1)] = m.group(2)
+        for d, p in sys_paths:
+            did = desktop_id(d, p)
+            if did in out:
+                continue
+            pkg = by_path.get(p)
+            if pkg:
+                out[did] = {"kind": "pacman", "target": pkg, "label": pkg}
+
+    local_dir = os.path.join(data_home, "applications")
+    if os.path.isdir(local_dir):
+        for p in glob.glob(os.path.join(local_dir, "**", "*.desktop"), recursive=True):
+            if os.path.islink(p) and os.path.realpath(p) == "/dev/null":
+                continue
+            did = desktop_id(local_dir, p)
+            if did in out:
+                continue
+            ex = read_desktop_entry(p)["exec"]
+            tokens = split_exec(ex)
+            if not tokens:
+                continue
+            if os.path.basename(tokens[0]) == "steam":
+                m = re.search(r"steam://rungameid/(\d+)", ex)
+                if m:
+                    out[did] = {"kind": "steam", "target": m.group(1), "label": "Steam"}
+                continue
+            exe = os.path.expanduser(tokens[0])
+            if exe.lower().endswith(".appimage") and os.path.isfile(exe):
+                real = os.path.realpath(exe)
+                out[did] = {"kind": "appimage", "target": real, "label": os.path.basename(real)}
+
+    return out
+
+
+def trash_or_remove(paths):
+    existing = [p for p in paths if os.path.lexists(p)]
+    if not existing:
+        return True
+    if shutil.which("gio"):
+        r = subprocess.run(["gio", "trash", "--"] + existing, capture_output=True, text=True)
+        if r.returncode == 0:
+            return True
+    ok = True
+    for p in existing:
+        try:
+            os.unlink(p)
+        except OSError:
+            ok = False
+    return ok
+
+
+def cleanup_stale_local_override(did):
+    """Remove a user .desktop override if its system/flatpak entry and Exec binary are gone."""
+    data_home = xdg_data_home()
+    local_dir = os.path.join(data_home, "applications")
+    sys_dirs = (
+        os.path.join(data_home, "flatpak", "exports", "share", "applications"),
+        "/var/lib/flatpak/exports/share/applications",
+        "/usr/local/share/applications",
+        "/usr/share/applications",
+    )
+    for sd in sys_dirs:
+        if any(os.path.exists(c) for c in desktop_candidates(sd, did)):
+            return
+    for lp in desktop_candidates(local_dir, did):
+        if not os.path.isfile(lp):
+            continue
+        info = read_desktop_entry(lp)
+        tokens = split_exec(info["exec"])
+        if not tokens:
+            continue
+        cmd = os.path.expanduser(tokens[0])
+        if os.path.basename(cmd) == "flatpak" and info["flatpak"]:
+            r = subprocess.run(["flatpak", "info", info["flatpak"]], capture_output=True)
+            if r.returncode != 0:
+                trash_or_remove([lp])
+        else:
+            exists = os.path.exists(cmd) if ("/" in cmd) else (shutil.which(cmd) is not None)
+            if not exists:
+                trash_or_remove([lp])
+
+
+def notify(title, body, icon="user-trash"):
+    if shutil.which("notify-send"):
+        subprocess.Popen(
+            ["notify-send", "-a", "Launcher", "-i", icon, title, body],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+
+def pacman_error(out_text):
+    if "unable to lock database" in out_text:
+        return "Another package manager is currently running."
+    deps = [l.strip()[3:] for l in out_text.splitlines() if l.strip().startswith(":: removing ")]
+    if deps:
+        return "; ".join(deps[:2])
+    errs = [l.strip()[7:] for l in out_text.splitlines() if l.strip().startswith("error: ")]
+    if errs:
+        return errs[-1]
+    return "Package removal failed."
+
+
+def cmd_run(kind, target, did, app_name):
+    if kind == "pacman":
+        if not re.match(r"^[a-z0-9@._+][a-z0-9@._+-]*$", target):
+            notify(f"Couldn't uninstall {app_name}", "Invalid package name.", "dialog-error")
+            return 1
+        if os.path.exists("/var/lib/pacman/db.lck"):
+            notify(f"Couldn't uninstall {app_name}", "Another package manager is currently running.", "dialog-error")
+            return 1
+        r = subprocess.run(
+            ["pkexec", "/usr/bin/pacman", "-Rns", "--noconfirm", "--noprogressbar", "--color", "never", "--", target],
+            capture_output=True, text=True, errors="replace",
+        )
+        if r.returncode in (126, 127):
+            return 126
+        if r.returncode == 0:
+            cleanup_stale_local_override(did)
+            notify(f"{app_name} uninstalled", f"Removed package {target}.")
+            return 0
+        notify(f"Couldn't uninstall {app_name}", pacman_error(r.stdout + "\n" + r.stderr), "dialog-error")
+        return 1
+
+    if kind in ("flatpak-user", "flatpak-system"):
+        if not re.match(r"^[A-Za-z0-9_.][A-Za-z0-9_.-]*$", target):
+            notify(f"Couldn't uninstall {app_name}", "Invalid Flatpak ID.", "dialog-error")
+            return 1
+        scope = "--user" if kind == "flatpak-user" else "--system"
+        r = subprocess.run(
+            ["flatpak", "uninstall", scope, "-y", "--noninteractive", target],
+            capture_output=True, text=True, env=ENV, errors="replace",
+        )
+        msg = (r.stdout + "\n" + r.stderr).strip()
+        if r.returncode != 0 and any(w in msg.lower() for w in ("dismissed", "not authorized", "cancelled", "authentication")):
+            return 126
+        if r.returncode == 0:
+            cleanup_stale_local_override(did)
+            notify(f"{app_name} uninstalled", f"Removed Flatpak {target}.")
+            return 0
+        last = next((l.strip() for l in reversed(msg.splitlines()) if l.strip()), "Flatpak removal failed.")
+        notify(f"Couldn't uninstall {app_name}", last, "dialog-error")
+        return 1
+
+    if kind == "appimage":
+        home = os.path.realpath(os.path.expanduser("~"))
+        real = os.path.realpath(target)
+        if not real.startswith(home + os.sep) or not real.lower().endswith(".appimage") or not os.path.isfile(real):
+            notify(f"Couldn't uninstall {app_name}", "AppImage file not found.", "dialog-error")
+            return 1
+        to_trash = [real]
+        local_dir = os.path.join(xdg_data_home(), "applications")
+        if os.path.isdir(local_dir):
+            for p in glob.glob(os.path.join(local_dir, "**", "*.desktop"), recursive=True):
+                tokens = split_exec(read_desktop_entry(p)["exec"])
+                if not tokens:
+                    continue
+                exe = os.path.expanduser(tokens[0])
+                if exe.lower().endswith(".appimage") and os.path.realpath(exe) == real:
+                    to_trash.append(p)
+        if trash_or_remove(to_trash):
+            notify(f"{app_name} uninstalled", f"Moved {os.path.basename(real)} to Trash.")
+            return 0
+        notify(f"Couldn't uninstall {app_name}", "Couldn't move files to Trash.", "dialog-error")
+        return 1
+
+    if kind == "steam":
+        if not re.match(r"^\d+$", target):
+            notify(f"Couldn't uninstall {app_name}", "Invalid Steam game ID.", "dialog-error")
+            return 1
+        subprocess.Popen(
+            ["steam", f"steam://uninstall/{target}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return 2
+
+    notify(f"Couldn't uninstall {app_name}", f"Unsupported install type: {kind}", "dialog-error")
+    return 1
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["map"]:
+        print(json.dumps(build_map()))
+        return 0
+    if len(args) == 5 and args[0] == "run":
+        return cmd_run(args[1], args[2], args[3], args[4])
+    print("usage: obelisk-uninstall map | run <kind> <target> <desktopId> <name>", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

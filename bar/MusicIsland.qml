@@ -10,26 +10,55 @@ Island {
     // Nothing playing: a quiet "Play music" island that starts Cadence.
     readonly property bool idle: !Media.present
     readonly property bool hasCadence: DesktopEntries.byId("cadence") !== null
-    shown: Config.settings.islandMusic && (Media.present || hasCadence)
+    kind: "music"
+    shown: Media.present || hasCadence
     padding: idle ? 6 : 5
-    rightPadding: idle ? 12 : controls.implicitWidth > 0 ? 4 : 12
-    lit: idle && idleMouse.containsMouse
+    rightPadding: idle ? 12 : root.hovered ? 4 : 12
+    readonly property bool open: Ui.open === "music"
+    lit: (idle && idleMouse.containsMouse) || open
     spacing: 9
 
     property bool compact: false
     property bool hovered: false
+    // Scrolling over the island sets the player's volume; the artist spot shows it.
+    property bool showVolume: false
+    Timer { id: volumeFlash; interval: 1200; onTriggered: root.showVolume = false }
     Timer { id: collapse; interval: 450; onTriggered: root.hovered = false }
+    Timer {
+        id: hoverOpen
+        interval: 160
+        onTriggered: if (hover.hovered && !root.idle && (Ui.open === "" || Ui.open === "music")) Ui.openAt("music", root)
+    }
     Connections {
         target: hover
         function onHoveredChanged() {
-            if (hover.hovered) { collapse.stop(); root.hovered = true; }
-            else collapse.restart();
+            Ui.musicHoverIsland = hover.hovered;
+            if (hover.hovered) {
+                collapse.stop();
+                root.hovered = true;
+                if (!root.idle && (Ui.open === "" || Ui.open === "music")) hoverOpen.restart();
+            } else {
+                hoverOpen.stop();
+                collapse.restart();
+            }
         }
     }
 
     HoverHandler { id: hover }
 
     overlay: [
+        MouseArea {
+            anchors.fill: parent
+            visible: !root.idle
+            acceptedButtons: Qt.MiddleButton
+            onClicked: Media.toggle()
+            onWheel: w => {
+                if (w.angleDelta.y === 0) return;
+                Media.setVolume(Media.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05));
+                root.showVolume = true;
+                volumeFlash.restart();
+            }
+        },
         Rectangle {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
@@ -97,7 +126,7 @@ Island {
         anchors.verticalCenter: parent.verticalCenter
         width: 24
         height: 24
-        radius: Theme.radius.sm
+        radius: Theme.radius.sm + 1
         color: Theme.color.surface3
 
         Icon {
@@ -126,52 +155,95 @@ Island {
 
         Item {
             anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: label.width
-            implicitHeight: label.height
+            implicitWidth: words.implicitWidth
+            implicitHeight: words.implicitHeight
 
-            FadeText {
-                id: label
-                value: Media.artist && !root.compact ? Media.title + "  ·  " + Media.artist : Media.title
-                font.weight: Font.Medium
-                width: Math.min(implicitWidth, root.compact ? 200 : 340)
-                elide: Text.ElideRight
+            Row {
+                id: words
+                spacing: 7
+                FadeText {
+                    id: label
+                    value: Media.title
+                    font.weight: Font.DemiBold
+                    width: Math.min(implicitWidth, root.compact ? 200 : 240)
+                    elide: Text.ElideRight
+                }
+                FadeText {
+                    visible: !root.compact && value !== ""
+                    value: root.showVolume ? "Volume " + Math.round(Media.volume * 100) + "%" : Media.artist
+                    color: root.showVolume ? Theme.color.accent : Theme.color.textDim
+                    font.features: { "tnum": 1 }
+                    width: Math.min(implicitWidth, 160)
+                    elide: Text.ElideRight
+                }
             }
             MouseArea {
                 anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Media.raise()
+                onClicked: m => {
+                    if (m.button === Qt.RightButton) { Media.raise(); return; }
+                    if (root.open && Ui.musicPinned) { Ui.close(); }
+                    else { Ui.musicPinned = true; Ui.openAt("music", root); }
+                }
             }
         }
 
+        // Little equaliser while playing; the transport slides in on hover.
         Item {
             id: controls
             anchors.verticalCenter: parent.verticalCenter
             clip: true
             height: 26
-            implicitWidth: root.hovered ? buttons.implicitWidth + 6 : (Media.playing ? 0 : pauseHint.width + 6)
+            implicitWidth: root.hovered ? buttons.implicitWidth + 6 : 24
 
             Row {
                 id: buttons
                 anchors.right: parent.right
                 spacing: 0
                 opacity: root.hovered ? 1 : 0
+                visible: opacity > 0
                 Behavior on opacity { Anim {} }
                 IconButton { icon: "previous"; iconSize: 13; onClicked: Media.previous() }
                 IconButton { icon: Media.playing ? "pause" : "play"; iconSize: 14; onClicked: Media.toggle() }
                 IconButton { icon: "next"; iconSize: 13; onClicked: Media.next() }
             }
 
-            Icon {
-                id: pauseHint
-                anchors.verticalCenter: parent.verticalCenter
+            Row {
                 anchors.right: parent.right
-                anchors.rightMargin: 4
-                name: "pause"
-                size: 12
-                color: Theme.color.textFaint
-                width: 18
-                opacity: !root.hovered && !Media.playing ? 1 : 0
+                anchors.rightMargin: 1
+                y: 7
+                height: 12
+                spacing: 2
+                opacity: root.hovered ? 0 : 1
+                visible: opacity > 0
                 Behavior on opacity { Anim {} }
+                Repeater {
+                    model: [420, 310, 520, 370]
+                    Item {
+                        required property int modelData
+                        width: 2.5
+                        height: 12
+                        Rectangle {
+                            id: bar
+                            property real level: 0.25
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            radius: 1.25
+                            height: Math.max(2.5, parent.height * (Media.playing ? level : 0.22))
+                            color: Media.playing ? Theme.color.accent : Theme.color.textFaint
+                            Behavior on color { CAnim {} }
+                            SequentialAnimation on level {
+                                running: Media.playing && !root.hovered && !root.idle && !GameMode.sleeping
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 1; duration: modelData; easing.type: Easing.InOutSine }
+                                NumberAnimation { to: 0.2; duration: modelData * 1.15; easing.type: Easing.InOutSine }
+                                NumberAnimation { to: 0.7; duration: modelData * 0.8; easing.type: Easing.InOutSine }
+                                NumberAnimation { to: 0.3; duration: modelData; easing.type: Easing.InOutSine }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -27,6 +27,44 @@ Singleton {
         anchorWidth = item.width;
         open = (open === name) ? "" : name;
     }
+    function openAt(name, item) {
+        const p = item.mapToItem(null, 0, 0);
+        anchorX = p.x;
+        anchorWidth = item.width;
+        open = name;
+    }
+
+    // Hover-driven music popout: stays open while pointer is on the island or card.
+    property bool musicHoverIsland: false
+    property bool musicHoverPopout: false
+    property bool musicPinned: false
+    onMusicHoverIslandChanged: _syncMusicHover()
+    onMusicHoverPopoutChanged: _syncMusicHover()
+    function _syncMusicHover() {
+        if (musicHoverIsland || musicHoverPopout) musicCloseTimer.stop();
+        else if (open === "music" && !musicPinned) musicCloseTimer.restart();
+    }
+    Timer {
+        id: musicCloseTimer
+        interval: 350
+        onTriggered: if (!root.musicHoverIsland && !root.musicHoverPopout && root.open === "music" && !root.musicPinned) root.open = ""
+    }
+
+    // Hover-driven downloads popout: same idea as music, no pin.
+    property bool downloadsHoverIsland: false
+    property bool downloadsHoverPopout: false
+    onDownloadsHoverIslandChanged: _syncDownloadsHover()
+    onDownloadsHoverPopoutChanged: _syncDownloadsHover()
+    function _syncDownloadsHover() {
+        if (downloadsHoverIsland || downloadsHoverPopout) downloadsCloseTimer.stop();
+        else if (open === "downloads") downloadsCloseTimer.restart();
+    }
+    Timer {
+        id: downloadsCloseTimer
+        interval: 350
+        onTriggered: if (!root.downloadsHoverIsland && !root.downloadsHoverPopout && root.open === "downloads") root.open = ""
+    }
+
     // Clipboard panel: global pointer position it opens at (-1 = middle of the main screen).
     property real clipX: -1
     property real clipY: -1
@@ -40,5 +78,8 @@ Singleton {
     function show(name) { open = name; }
     function close() { open = ""; }
 
-    onOpenChanged: if (GameMode.sleeping && open !== "") open = ""
+    onOpenChanged: {
+        if (open !== "music") musicPinned = false;
+        if (GameMode.sleeping && open !== "") open = "";
+    }
 }

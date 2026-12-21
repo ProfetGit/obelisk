@@ -59,6 +59,8 @@ Singleton {
     readonly property var systemActions: [
         { name: "Lock screen", words: ["lock", "lock screen", "power"], icon: "system-lock-screen", cmd: ["loginctl", "lock-session"] },
         { name: "Obelisk settings", words: ["settings", "preferences", "obelisk", "accent", "colour", "color", "shortcuts", "dock", "options"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "open"] },
+        { name: "Ask the assistant", words: ["ai", "assistant", "claude", "chat", "ask"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "ai", "toggle"] },
+        { name: "Customize the top bar", words: ["top bar", "customize", "customise", "island", "bar", "icons"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "page", "topbar"] },
         { name: "Update the system", words: ["update", "updates", "upgrade", "software update"], icon: "system-software-update", cmd: ["qs", "ipc", "-c", "obelisk", "call", "updates", "open"] },
         { name: "Sleep", words: ["sleep", "suspend", "power"], icon: "system-suspend", cmd: ["systemctl", "suspend"] },
         { name: "Restart", words: ["restart", "reboot", "power"], icon: "system-reboot", confirm: "Press Enter again to restart", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "restart"] },
@@ -265,6 +267,13 @@ Singleton {
         add("Games", ranked.filter(r => r.kind === "game"));
         add("Settings", ranked.filter(r => r.kind === "setting").slice(0, 4));
         add("Files", files);
+        const ask = { kind: "ask", name: "Ask the assistant “" + query.trim() + "”", sub: "Answers in the side panel", icon: "", key: "ask" };
+        // Something worded like a question goes to the top, so Enter asks it.
+        const question = /\?$/.test(q) || (/^(how|what|why|when|where|who|which|can|could|should|is|are|do|does|help|explain|write|make|find me|tell)\b/.test(q) && q.split(/\s+/).length >= 3);
+        if (q.length >= 3 && !calc) {
+            if (question) list.unshift({ kind: "header", name: "Assistant" }, ask);
+            else add("Assistant", [ask]);
+        }
         if (q.length >= 2)
             add("Web", [{ kind: "web", name: "Search the web for “" + query.trim() + "”", sub: "", icon: Quickshell.iconPath("internet-web-browser", "applications-internet"), key: "web" }]);
         results = list;
@@ -382,6 +391,65 @@ Singleton {
     }
     function refreshGames() { if (!steamProc.running) steamProc.running = true; }
 
+    // ---- uninstall ---------------------------------------------------------
+    readonly property string uninstallTool: Quickshell.shellDir + "/tools/obelisk-uninstall"
+    property var uninstallMap: ({})
+    property string uninstallingName: ""
+
+    function uninstallInfo(id) { return (id && uninstallMap[id]) ? uninstallMap[id] : null; }
+
+    Process {
+        id: uninstallMapProc
+        command: ["python3", "-I", root.uninstallTool, "map"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.uninstallMap = JSON.parse(text); } catch (e) {}
+            }
+        }
+    }
+    Timer {
+        id: uninstallMapRefresh
+        interval: 250
+        onTriggered: if (!uninstallMapProc.running) uninstallMapProc.running = true
+    }
+    onAllAppsChanged: uninstallMapRefresh.restart()
+
+    Process {
+        id: uninstallProc
+        property string pendingId: ""
+        onExited: code => {
+            if (code === 0 && pendingId) {
+                if (root.isPinned(pendingId)) root.setPinned(pendingId, false);
+                if (root.isFavourite(pendingId)) root.removeFavourite(pendingId);
+                if (root.isHidden(pendingId)) root.setHidden(pendingId, false);
+                const k = "app:" + pendingId;
+                if (root.usage[k]) {
+                    const next = Object.assign({}, root.usage);
+                    delete next[k];
+                    root.usage = next;
+                    usageFile.setText(JSON.stringify(next));
+                }
+                uninstallMapRefresh.restart();
+            }
+            pendingId = "";
+            root.uninstallingName = "";
+        }
+    }
+
+    function uninstallApp(entry, info) {
+        if (!entry || !info) return;
+        if (uninstallProc.running) {
+            Quickshell.execDetached(["notify-send", "-a", "Launcher", "-i", "dialog-information",
+                                    "Uninstall in progress", "Please wait for " + uninstallingName + " to finish."]);
+            return;
+        }
+        uninstallingName = entry.name || entry.id;
+        uninstallProc.pendingId = entry.id;
+        uninstallProc.command = ["python3", "-I", uninstallTool, "run", info.kind, info.target, entry.id, uninstallingName];
+        uninstallProc.running = true;
+    }
+
     // ---- actions -----------------------------------------------------------
     function launch(item, alt) {
         if (!item) return;
@@ -393,6 +461,7 @@ Singleton {
         } else if (item.kind === "calc") Quickshell.execDetached(["wl-copy", "--", item.name]);
         else if (item.kind === "setting") item.entry.execute();
         else if (item.kind === "system") Quickshell.execDetached(item.action.cmd);
+        else if (item.kind === "ask") { const text = query.trim(); Qt.callLater(() => Ai.askFromLauncher(text)); }
         else if (item.kind === "web") Quickshell.execDetached(["xdg-open", Config.settings.webSearch.replace("%s", encodeURIComponent(query.trim()))]);
     }
 

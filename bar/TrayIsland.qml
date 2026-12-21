@@ -4,14 +4,15 @@ import Quickshell.Widgets
 import QtQuick.Effects
 import Quickshell.Services.SystemTray
 import qs.theme
+import qs.services
 import qs.components
 
 Island {
     id: root
-    required property var bar
+    kind: "tray"
     padding: 4
     spacing: 1
-    shown: repeater.count > 0
+    shown: SystemTray.items.values.some(i => i.status !== Status.Passive && !BarLayout.trayHidden(i))
 
     Repeater {
         id: repeater
@@ -23,7 +24,7 @@ Island {
             anchors.verticalCenter: parent.verticalCenter
             width: 26
             height: 26
-            visible: modelData.status !== Status.Passive
+            visible: modelData.status !== Status.Passive && !BarLayout.trayHidden(modelData)
 
             Rectangle {
                 anchors.fill: parent
@@ -68,6 +69,7 @@ Island {
             MouseArea {
                 id: mouse
                 anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 onClicked: m => {

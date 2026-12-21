@@ -80,6 +80,16 @@ ShellRoot {
 
     Variants {
         model: Quickshell.screens
+        AiPanel {}
+    }
+
+    Variants {
+        model: Quickshell.screens
+        ModelWindow {}
+    }
+
+    Variants {
+        model: Quickshell.screens
         SessionOverlay {}
     }
 
@@ -92,7 +102,8 @@ ShellRoot {
         target: Hub
         function onCommand(name, arg) {
             console.log("hub:", name, arg);
-            if (name === "toggle") Ui.toggle(arg);
+            if (name === "toggle") { if (arg === "ai") Ai.toggle(); else Ui.toggle(arg); }
+            else if (name === "ai") { if (arg === "screen") Ai.askScreen(); else Ai.askSelection(); }
             else if (name === "dock") Ui.dockActivate(Number(arg));
             else if (name === "badge") Badges.update(arg);
             else if (name === "volume") Audio.key(arg);

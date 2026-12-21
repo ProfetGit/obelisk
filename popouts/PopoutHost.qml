@@ -16,7 +16,7 @@ PanelWindow {
     readonly property bool primary: modelData.name === Config.mainScreen
     readonly property int barHeight: 42
 
-    readonly property var pages: [stats, control, calendar, windowMenu, updates]
+    readonly property var pages: [stats, control, calendar, windowMenu, updates, music, downloads]
     readonly property Item page: primary ? (pages.find(p => p.want) ?? null) : null
     readonly property bool open: page !== null
 
@@ -126,6 +126,11 @@ PanelWindow {
         }
 
         MouseArea { anchors.fill: parent }
+        HoverHandler {
+            id: sheetHover
+            enabled: host.open
+            onHoveredChanged: Ui.musicHoverPopout = hovered
+        }
 
         Item {
             anchors.fill: parent
@@ -135,6 +140,8 @@ PanelWindow {
             CalendarPopout { id: calendar }
             WindowPopout { id: windowMenu }
             UpdatesPopout { id: updates }
+            MusicPopout { id: music }
+            DownloadsPopout { id: downloads }
         }
     }
 }

@@ -17,8 +17,7 @@ ColumnLayout {
             { name: "Sound devices", sub: "Speakers, headset, microphone", icon: "audio-card", kcm: "kcm_pulseaudio" },
             { name: "Lock screen timing", sub: "When the screen locks by itself", icon: "system-lock-screen", kcm: "kcm_screenlocker" } ] },
         { title: "Connections", items: [
-            { name: "Network", sub: "Wired, Wi-Fi, VPN", icon: "preferences-system-network", kcm: "kcm_networkmanagement" },
-            { name: "Bluetooth", sub: "Pair headphones and controllers", icon: "preferences-system-bluetooth", kcm: "kcm_bluetooth" } ] },
+            { name: "Network", sub: "Wired, VPN", icon: "preferences-system-network", kcm: "kcm_networkmanagement" } ] },
         { title: "Input", items: [
             { name: "Mouse", sub: "Pointer speed, buttons, scrolling", icon: "preferences-desktop-mouse", kcm: "kcm_mouse" },
             { name: "Keyboard", sub: "Layouts, repeat rate", icon: "preferences-desktop-keyboard", kcm: "kcm_keyboard" },
