@@ -149,7 +149,8 @@ Window {
     function openWithEntries(info) {
         const apps = ctl.appsFor(info.path);
         if (apps.length === 0) return [{ id: "none", text: "No applications found", disabled: true }];
-        const out = apps.map(a => ({ id: "openWith", arg: a.id, text: a.name, appIcon: a.icon, hint: a.isDefault ? "Default" : "" }));
+        const out = [{ header: true, text: "OPEN WITH" }];
+        for (const a of apps) out.push({ id: "openWith", arg: a.id, text: a.name, appIcon: a.icon, hint: a.isDefault ? "Default" : "" });
         out.push({ separator: true });
         out.push({ header: true, text: "SET AS DEFAULT" });
         for (const a of apps) out.push({ id: "setDefault", arg: a.id, text: a.name, appIcon: a.icon, checked: a.isDefault });
@@ -169,7 +170,11 @@ Window {
         const e = [];
         if (!win.picker || info.isDir) e.push({ id: "open", text: info.isDir && !multi ? "Open" : "Open", icon: "open", hint: "Enter" });
         if (info.isDir && !multi) e.push({ id: "newWindow", arg: info.path, text: "Open in new window", icon: "newWindow" });
-        if (!multi && !info.isDir && !win.picker) e.push({ text: "Open with", icon: "open", sub: openWithEntries(info) });
+        if (!win.picker) e.push({ text: "Open with", icon: "open", sub: openWithEntries(info) });
+        if (!win.picker && (multi ? ctl.model.selectedPaths().every(p => ctl.isArchive(p)) : !info.isDir && ctl.isArchive(info.path))) {
+            e.push({ id: "extract", text: multi ? "Extract all here" : "Extract here", icon: "archive" });
+            e.push({ id: "extractTo", text: "Extract to…", icon: "archive" });
+        }
         e.push({ separator: true });
         e.push({ id: "cut", text: "Cut", icon: "cut", hint: "Ctrl+X" });
         e.push({ id: "copy", text: "Copy", icon: "copy", hint: "Ctrl+C" });
@@ -197,6 +202,8 @@ Window {
         case "paste": ctl.paste(); break;
         case "pasteInto": ctl.pasteInto(arg); break;
         case "rename": content.startRename(ctl.model.selectedRows()[0] ?? -1); break;
+        case "extract": ctl.extractSelected(); break;
+        case "extractTo": ctl.extractSelectedTo(); break;
         case "trash": ctl.trashSelection(); break;
         case "deleteForever": askDelete(); break;
         case "restore": ctl.restoreSelection(); break;
@@ -430,6 +437,11 @@ Window {
         Connections {
             target: menu
             function onPicked(e) { if (e.id === "setDefault2") win.ctl.setDefaultApp(win.ctl.props.path, e.arg); }
+        }
+
+        ResizeEdges {
+            anchors.fill: parent
+            z: 1000
         }
     }
 }

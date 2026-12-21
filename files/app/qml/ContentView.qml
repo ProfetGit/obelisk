@@ -9,7 +9,9 @@ FocusScope {
     readonly property real iconSz: Config.iconSize
     readonly property int cellW: Math.max(96, iconSz + 40)
     readonly property int cellH: iconSz + 62
-    readonly property int rowH: 34
+    readonly property real zoomT: Math.max(0, Math.min(1, (iconSz - 64) / 128))
+    readonly property int listIconSz: Math.round(22 + zoomT * 18)
+    readonly property int rowH: Math.round(28 + zoomT * 20)
     readonly property int headH: gridMode ? 0 : 32
     readonly property Item view: gridMode ? gridL.item : listL.item
     readonly property Item viewHost: gridMode ? gridL : listL
@@ -128,19 +130,15 @@ FocusScope {
     }
     NumberAnimation { id: scrollAnim; property: "contentY"; duration: Math.round(170 / Theme.speed); easing.type: Easing.OutCubic }
 
-    WheelHandler {
-        acceptedModifiers: Qt.NoModifier
-        onWheel: ev => {
-            if (ev.pixelDelta.y !== 0) {
-                scrollAnim.stop();
-                const v = root.view;
-                v.contentY = Math.max(0, Math.min(Math.max(0, v.contentHeight - v.height), v.contentY - ev.pixelDelta.y));
-            } else root.scrollBy(-ev.angleDelta.y * 0.75);
+    function wheelScroll(ev) {
+        if (ev.modifiers & Qt.ControlModifier) {
+            if (ev.angleDelta.y !== 0) Config.iconSize = Config.iconSize + (ev.angleDelta.y > 0 ? 16 : -16);
+        } else if (ev.angleDelta.y !== 0 && ev.angleDelta.y % 120 === 0) scrollBy(-ev.angleDelta.y * 0.75);
+        else if (view) {
+            scrollAnim.stop();
+            const dy = ev.pixelDelta.y !== 0 ? ev.pixelDelta.y : ev.angleDelta.y * 0.75;
+            view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY - dy));
         }
-    }
-    WheelHandler {
-        acceptedModifiers: Qt.ControlModifier
-        onWheel: ev => { Config.iconSize = Config.iconSize + (ev.angleDelta.y > 0 ? 16 : -16); }
     }
 
     Item {
@@ -235,7 +233,7 @@ FocusScope {
         hint: root.model.error !== "" ? root.model.error : (searching && !root.ctl.recursiveSearch ? "Press Enter to search subfolders" : "")
     }
 
-    Scrollbar { view: root.view; topInset: root.headH }
+    Scrollbar { view: root.view; topInset: root.headH; z: 6 }
 
     Rectangle {
         id: band
@@ -287,6 +285,9 @@ FocusScope {
         }
 
         onPressed: m => {
+            // This area overlaps the list header (for selection banding below it); let
+            // clicks on the header itself fall through to its own sort-column buttons.
+            if (!root.gridMode && m.y < root.headH) { m.accepted = false; return; }
             root.focusRequested();
             const i = root.hit(m.x, m.y);
             if (root.renameRow >= 0) {
@@ -352,6 +353,7 @@ FocusScope {
         }
         onCanceled: { banding = false; autoScroll.dir = 0; pressRow = -1; }
         onExited: { root.hoverRow = -1; root.lastMouse = Qt.point(-1, -1); }
+        onWheel: ev => root.wheelScroll(ev)
         onDoubleClicked: m => {
             if (m.button !== Qt.LeftButton) return;
             const i = root.hit(m.x, m.y);

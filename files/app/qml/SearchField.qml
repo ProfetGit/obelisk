@@ -24,12 +24,29 @@ Rectangle {
     HoverHandler { id: hov }
 
     Icon {
+        id: searchIcon
         x: 10
         anchors.verticalCenter: parent.verticalCenter
         name: "search"
         size: 15
         strokeWidth: 1.8
+        visible: !root.ctl.model.searching
         color: input.activeFocus ? Theme.color.text : Theme.color.textFaint
+    }
+    Rectangle {
+        id: spinner
+        visible: root.ctl.model.searching
+        x: searchIcon.x + (searchIcon.size - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
+        width: 7; height: 7
+        radius: width / 2
+        color: Theme.color.accent
+        SequentialAnimation on opacity {
+            running: spinner.visible
+            loops: Animation.Infinite
+            NumberAnimation { from: 1; to: 0.25; duration: Theme.anim.slow; easing.type: Easing.InOutQuad }
+            NumberAnimation { from: 0.25; to: 1; duration: Theme.anim.slow; easing.type: Easing.InOutQuad }
+        }
     }
     TextInput {
         id: input

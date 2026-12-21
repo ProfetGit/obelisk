@@ -21,6 +21,8 @@ DEFAULTS = {
     "lastPickerFolder": "",
     "bookmarks": [],
     "nameColW": 380,
+    "sizeColW": 90,
+    "modifiedColW": 150,
 }
 
 
@@ -177,6 +179,22 @@ class Config(QObject):
     @nameColW.setter
     def nameColW(self, v):
         self.put("nameColW", max(160, int(v)))
+
+    @pyqtProperty(int, notify=prefsChanged)
+    def sizeColW(self):
+        return int(self.get("sizeColW"))
+
+    @sizeColW.setter
+    def sizeColW(self, v):
+        self.put("sizeColW", max(50, int(v)))
+
+    @pyqtProperty(int, notify=prefsChanged)
+    def modifiedColW(self):
+        return int(self.get("modifiedColW"))
+
+    @modifiedColW.setter
+    def modifiedColW(self, v):
+        self.put("modifiedColW", max(60, int(v)))
 
     @pyqtProperty(int, constant=True)
     def windowW(self):

@@ -5,7 +5,14 @@ Rectangle {
     required property var ctl
     property bool editing: false
     property var completions: []
+    property bool overflowOpen: false
+    property real manualShift: 0
     signal focusRestore()
+
+    Connections {
+        target: root.ctl
+        function onPathChanged() { root.manualShift = 0; root.overflowOpen = false; }
+    }
 
     height: 32
     radius: Theme.radius.md
@@ -17,6 +24,7 @@ Rectangle {
 
     function startEdit() {
         if (editing) return;
+        overflowOpen = false;
         editing = true;
         input.text = ctl.path;
         input.forceActiveFocus();
@@ -57,10 +65,18 @@ Rectangle {
         clip: true
         visible: !root.editing
 
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const maxShift = Math.max(0, row.width - viewport.width);
+                root.manualShift = Math.max(0, Math.min(maxShift, root.manualShift - event.angleDelta.y / 4));
+            }
+        }
+
         Row {
             id: row
             height: parent.height
-            x: Math.min(0, viewport.width - width)
+            x: Math.min(0, viewport.width - width) + root.manualShift
             Behavior on x { Anim {} }
             spacing: 0
             Repeater {
@@ -126,6 +142,7 @@ Rectangle {
             }
         }
         Rectangle {
+            id: overflowBtn
             visible: row.width > viewport.width
             width: 28
             height: parent.height
@@ -133,6 +150,66 @@ Rectangle {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0; color: Theme.color.surface2 }
                 GradientStop { position: 1; color: "transparent" }
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.overflowOpen = !root.overflowOpen
+            }
+        }
+    }
+
+    // The path can be wider than the bar; this lists every folder in it (not
+    // just the ones currently scrolled into view) so none are unreachable.
+    Rectangle {
+        id: overflowPopup
+        visible: root.overflowOpen
+        x: 0
+        y: parent.height + 6
+        width: 240
+        height: Math.min(320, ofCol.height + 10)
+        clip: true
+        radius: Theme.radius.md
+        color: Theme.color.surface
+        border.width: 1
+        border.color: Theme.color.border
+        z: 50
+        Column {
+            id: ofCol
+            x: 5
+            y: 5
+            width: parent.width - 10
+            Repeater {
+                model: root.ctl.crumbs
+                delegate: Item {
+                    id: ofRow
+                    required property var modelData
+                    required property int index
+                    width: ofCol.width
+                    height: 28
+                    readonly property bool last: index === root.ctl.crumbs.length - 1
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radius.sm
+                        color: Theme.color.hover
+                        opacity: ofm.containsMouse ? 1 : 0
+                    }
+                    StyledText {
+                        x: 10 + ofRow.index * 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 20 - ofRow.index * 10
+                        elide: Text.ElideMiddle
+                        text: ofRow.modelData.name
+                        font.weight: ofRow.last ? Font.Medium : Font.Normal
+                        color: ofRow.last ? Theme.color.text : Theme.color.textDim
+                    }
+                    MouseArea {
+                        id: ofm
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: { root.ctl.navigate(ofRow.modelData.path); root.overflowOpen = false; }
+                    }
+                }
             }
         }
     }

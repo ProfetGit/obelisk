@@ -13,6 +13,7 @@ ROLES = ["kind", "label", "path", "glyph", "usage", "eject", "count", "mountId"]
 class PlacesModel(QAbstractListModel):
     trashCountChanged = pyqtSignal()
     bookmarksChanged = pyqtSignal()
+    toast = pyqtSignal(str, bool)
 
     def __init__(self, cfg):
         super().__init__()
@@ -168,14 +169,16 @@ class PlacesModel(QAbstractListModel):
         m = self._mounts.get(root)
         if not m:
             return
+        name = m.get_name() or os.path.basename(root.rstrip("/")) or root
         op = Gio.MountOperation()
         drive = m.get_drive()
 
         def done(obj, res, kind):
             try:
                 getattr(obj, kind)(res)
-            except GLib.Error:
-                pass
+                self.toast.emit(f"“{name}” is safe to remove", False)
+            except GLib.Error as ex:
+                self.toast.emit(f"Couldn't eject “{name}”: {ex.message}", False)
             self._soon.start()
 
         if drive is not None and drive.can_eject():

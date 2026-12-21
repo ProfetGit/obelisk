@@ -7,21 +7,13 @@ Item {
     readonly property real ch: view ? view.contentHeight : 0
     readonly property real vh: view ? view.height : 0
     readonly property bool needed: ch > vh + 1
-    property bool awake: false
     width: 14
     anchors.right: parent.right
     anchors.top: parent.top
     anchors.topMargin: topInset
     anchors.bottom: parent.bottom
-    opacity: needed && (awake || drag.pressed || hover.hovered) ? 1 : 0
-    visible: opacity > 0.01
-    Behavior on opacity { HoverAnim { entering: root.awake || drag.pressed || hover.hovered } }
+    visible: needed
 
-    Connections {
-        target: root.view
-        function onContentYChanged() { root.awake = true; hide.restart(); }
-    }
-    Timer { id: hide; interval: 900; onTriggered: root.awake = false }
     HoverHandler { id: hover }
 
     readonly property real handleH: Math.max(36, vh * vh / Math.max(1, ch))
