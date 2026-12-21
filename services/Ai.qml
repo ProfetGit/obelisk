@@ -13,6 +13,7 @@ Singleton {
     readonly property ListModel messages: ListModel {}
     readonly property ListModel questions: ListModel {}   // waiting for Allow / No
     property bool busy: false
+    property bool fresh: true           // the next words start a new answer instead of joining the last one
     property string step: ""
     property string note: ""
     property string chatId: ""
@@ -245,16 +246,19 @@ Singleton {
             messages.clear();
             questions.clear();
             peeks = [];
+            fresh = true;
             for (const m of e.messages) messages.append({ role: m.role, body: m.text, time: m.t ?? 0, ref: m.ref ?? "", files: JSON.stringify(m.files ?? []) });
         } else if (e.ev === "sync") {
             busy = e.busy; step = e.step; recording = e.recording;
-            if (e.busy && e.partial) messages.append({ role: "assistant", body: e.partial, time: 0, ref: "", files: "" });
+            fresh = !(e.busy && e.partial);
+            if (!fresh) messages.append({ role: "assistant", body: e.partial, time: 0, ref: "", files: "" });
         } else if (e.ev === "chats") chats = e.list;
         else if (e.ev === "found") found = e.ids;
         else if (e.ev === "delta") {
             const last = messages.count - 1;
-            if (last >= 0 && messages.get(last).role === "assistant" && busy) messages.setProperty(last, "body", messages.get(last).body + e.text);
+            if (last >= 0 && messages.get(last).role === "assistant" && !fresh) messages.setProperty(last, "body", messages.get(last).body + e.text);
             else messages.append({ role: "assistant", body: e.text, time: Math.floor(Date.now() / 1000), ref: "", files: "" });
+            fresh = false;
             step = "";
         } else if (e.ev === "step") step = e.text;
         else if (e.ev === "permission") {
@@ -282,7 +286,7 @@ Singleton {
         else if (e.ev === "reviewing") reviewing = e.on;
         else if (e.ev === "suggestions") { suggestions = e.list; reviewNote = e.problem; }
         else if (e.ev === "done") {
-            busy = false; step = ""; questions.clear();
+            busy = false; fresh = true; step = ""; questions.clear();
             // The previews stay with the answer they belong to.
             const end = messages.count - 1;
             if (peeks.length && end >= 0 && messages.get(end).role === "assistant") messages.setProperty(end, "files", JSON.stringify(peeks));
