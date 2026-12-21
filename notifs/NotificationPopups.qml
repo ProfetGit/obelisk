@@ -124,7 +124,11 @@ PanelWindow {
                 width: parent.width
                 n: slot.nid >= 0 ? Notifs.byId(slot.nid) : null
                 summaryText: Notifs.summary === 1 ? "1 notification arrived" : Notifs.summary + " notifications arrived"
-                onExpired: win.remove(slot.nid)
+                onExpired: {
+                    const done = n;
+                    win.remove(slot.nid);
+                    if (done?.transient) done.expire();
+                }
                 onMenuRequested: at => { if (n) win.openMenu(n, at); }
             }
         }

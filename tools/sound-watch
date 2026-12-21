@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Run by Notifs.qml: watches PipeWire for a brand-new audio stream from anything
+other than Obelisk's own notification chime, and reports it immediately.
+
+Many apps (Discord, games, download managers, ...) play their own sound at the
+same moment they send a desktop notification. There's no reliable per-app list
+for "already has its own sound" - some set the standard suppress-sound hint,
+most don't - so instead of guessing by app name, this watches for the thing that
+actually happens: a new sound starting right around when a notification fires.
+Notifs.qml gives a brief window either side of its chime for one of these to
+show up, and skips its own sound when it does.
+
+    sound-watch        run forever; one JSON line per newly-started stream that
+                       isn't Obelisk's own chime: {"other": true, "app": "...", "ts": <epoch ms>}
+"""
+import json
+import subprocess
+import sys
+import time
+
+CHIME_TAG = "Obelisk Chime"
+
+
+def sink_input_app(idx):
+    """application.name of one sink-input, read from `pactl list sink-inputs`.
+    A couple of quick retries: very short cues can be gone again within
+    milliseconds of the 'new' event, before we get to look them up."""
+    marker = f"Sink Input #{idx}\n"
+    for attempt in range(3):
+        try:
+            r = subprocess.run(["pactl", "list", "sink-inputs"], capture_output=True, text=True, timeout=2)
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+        if marker in r.stdout:
+            block = r.stdout.split(marker, 1)[1].split("\nSink Input #", 1)[0]
+            for line in block.splitlines():
+                line = line.strip()
+                if line.startswith("application.name"):
+                    return line.split("=", 1)[1].strip().strip('"')
+            return ""
+        time.sleep(0.02)
+    return None
+
+
+def main():
+    try:
+        p = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, text=True, bufsize=1)
+    except OSError as e:
+        sys.exit(f"sound-watch: can't run pactl: {e}")
+    for line in p.stdout:
+        if "'new' on sink-input" not in line:
+            continue
+        try:
+            idx = line.strip().rsplit("#", 1)[1]
+        except IndexError:
+            continue
+        app = sink_input_app(idx)
+        # None (never found it, or pactl failed) and "" (no application.name offered)
+        # are both ambiguous - stay quiet rather than risk muting a real chime on a
+        # guess. Only a confirmed, named, non-Obelisk stream counts as "other".
+        if not app or app == CHIME_TAG:
+            continue
+        print(json.dumps({"other": True, "app": app, "ts": int(time.time() * 1000)}), flush=True)
+
+
+if __name__ == "__main__":
+    main()
