@@ -7,17 +7,17 @@ import sys
 import threading
 import time
 
-from PyQt6.QtCore import QMimeData, QObject, Qt, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QMimeData, QObject, QProcess, QProcessEnvironment, Qt, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QGuiApplication
 
-from . import fsutil
+from . import fsutil, ops
 from .fsutil import Gio, GLib, human_size, fmt_full_time
 from .model import FolderModel
 from .ops import OperationManager
 
 
 class _Bridge(QObject):
-    size = pyqtSignal(str, float, int, bool)
+    size = pyqtSignal(str, float, int, int, bool)
 
 
 class Controller(QObject):
@@ -64,16 +64,19 @@ class Controller(QObject):
         self._current_name = ""
         self._save_files = []
         self._free = ""
+        self._pickers = set()
         m = self._model
         m.countChanged.connect(self._status)
         m.selectionChanged.connect(self._status)
         m.loadingChanged.connect(self._status)
         m.errorChanged.connect(self._status)
+        m.searchingChanged.connect(self._status)
         m.revealRequested.connect(self._on_reveal)
         m.listingReady.connect(self._status)
         m.listingReady.connect(self._timing)
         self._ops.changed.connect(self._after_op)
         self._ops.toast.connect(self.toast)
+        self._places.toast.connect(self.toast)
         cfg.prefsChanged.connect(self._apply_prefs)
         cb = QGuiApplication.clipboard()
         cb.dataChanged.connect(self._clipboard_changed)
@@ -171,7 +174,12 @@ class Controller(QObject):
             return "Loading…"
         parts = []
         if m.searching or self._recursive:
-            parts.append(f"{m.count} result{'s' if m.count != 1 else ''}" + (" · searching…" if m.loading else ""))
+            s = f"{m.count} result{'s' if m.count != 1 else ''}"
+            if m.searchCapped:
+                s += " (showing first 5,000)"
+            if m.loading:
+                s += " · searching…"
+            parts.append(s)
         elif m.count != m.total:
             parts.append(f"{m.count} of {m.total} items")
         else:
@@ -544,8 +552,20 @@ class Controller(QObject):
         if not paths:
             return
         if action == "cut":
+            handler = []
+
+            def on_toast(text, undoable):
+                self._ops.toast.disconnect(handler[0])
+                # Only clear the cut clipboard once the move actually went
+                # through — a failed or cancelled paste (e.g. a read-only
+                # destination) should leave the cut selection in place so
+                # the user can retry it.
+                if not text.startswith("Couldn't") and text != "Cancelled":
+                    QGuiApplication.clipboard().clear()
+
+            handler.append(on_toast)
+            self._ops.toast.connect(on_toast)
             self._ops.move(paths, dest)
-            QGuiApplication.clipboard().clear()
         else:
             self._ops.copy(paths, dest)
 
@@ -560,6 +580,56 @@ class Controller(QObject):
         p = self._selected_paths()
         if p:
             self._ops.deletePermanently(p)
+
+    @pyqtSlot()
+    def extractSelected(self):
+        p = self._selected_paths()
+        if p and not self.isTrash:
+            self._ops.extract(p)
+
+    @pyqtSlot()
+    def extractSelectedTo(self):
+        paths = [p for p in self._selected_paths() if ops.archive_info(p)[1] is not None]
+        if not paths or self.isTrash:
+            return
+        app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        existing = env.value("PYTHONPATH")
+        env.insert("PYTHONPATH", app_dir + (os.pathsep + existing if existing else ""))
+        proc.setProcessEnvironment(env)
+        proc.setProgram(sys.executable)
+        proc.setArguments(["-m", "obelisk_files", "--pick", "open", "--directory",
+                            "--title", "Extract to…", "--accept-label", "Extract", self._path])
+        buf = bytearray()
+
+        def on_ready():
+            buf.extend(bytes(proc.readAllStandardOutput()))
+
+        def on_done(code, _status):
+            self._pickers.discard(proc)
+            if code != 0:
+                return
+            lines = bytes(buf).decode(errors="replace").strip().splitlines()
+            if not lines:
+                return
+            try:
+                res = json.loads(lines[-1])
+            except ValueError:
+                return
+            uris = res.get("uris") or []
+            dest = fsutil.uri_to_path(uris[0]) if uris else ""
+            if dest:
+                self._ops.extractTo(paths, dest)
+
+        proc.readyReadStandardOutput.connect(on_ready)
+        proc.finished.connect(on_done)
+        self._pickers.add(proc)
+        proc.start()
+
+    @pyqtSlot(str, result=bool)
+    def isArchive(self, path):
+        return ops.archive_info(path)[1] is not None
 
     @pyqtSlot()
     def restoreSelection(self):
@@ -738,7 +808,7 @@ class Controller(QObject):
         self.propsChanged.emit()
         if isdir:
             def work():
-                total, n, last = 0, 0, time.monotonic()
+                total, files, dirs, last = 0, 0, 0, time.monotonic()
                 stack = [path]
                 while stack:
                     if gen != self._size_gen:
@@ -747,11 +817,12 @@ class Controller(QObject):
                     try:
                         with os.scandir(d) as it:
                             for de in it:
-                                n += 1
                                 try:
                                     if de.is_dir(follow_symlinks=False):
+                                        dirs += 1
                                         stack.append(de.path)
                                     else:
+                                        files += 1
                                         total += de.stat(follow_symlinks=False).st_size
                                 except OSError:
                                     pass
@@ -759,8 +830,8 @@ class Controller(QObject):
                         pass
                     if time.monotonic() - last > 0.1:
                         last = time.monotonic()
-                        self._bridge.size.emit(path, float(total), n, False)
-                self._bridge.size.emit(path, float(total), n, True)
+                        self._bridge.size.emit(path, float(total), files, dirs, False)
+                self._bridge.size.emit(path, float(total), files, dirs, True)
             threading.Thread(target=work, daemon=True).start()
 
     def _fill_default(self, path, emit=True):
@@ -774,11 +845,11 @@ class Controller(QObject):
         if emit:
             self.propsChanged.emit()
 
-    def _on_size(self, path, total, n, done):
+    def _on_size(self, path, total, files, dirs, done):
         if self._props.get("path") != path:
             return
         p = dict(self._props)
-        txt = f"{human_size(int(total))} · {n:,} item{'s' if n != 1 else ''}"
+        txt = f"{human_size(int(total))} · {files:,} file{'s' if files != 1 else ''}, {dirs:,} folder{'s' if dirs != 1 else ''}"
         p["size"] = txt if done else txt + " …"
         self._props = p
         self.propsChanged.emit()

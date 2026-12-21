@@ -23,7 +23,15 @@ Item {
         width: 32
         height: 32
         radius: Theme.radius.sm
-        color: root.modelData.kind === "calc" ? Theme.color.accentSoft : "transparent"
+        color: root.modelData.kind === "calc" || root.modelData.kind === "ask" ? Theme.color.accentSoft : "transparent"
+
+        Icon {
+            visible: root.modelData.kind === "ask"
+            anchors.centerIn: parent
+            name: "obelisk"
+            size: 24
+            color: Theme.color.accent
+        }
 
         Icon {
             visible: root.modelData.kind === "calc"
@@ -99,11 +107,13 @@ Item {
         text: root.modelData.kind === "calc" ? "Enter to copy"
             : root.modelData.kind === "file" ? "Enter open  ·  Shift+Enter show"
             : root.modelData.kind === "web" ? "Opens your browser"
+            : root.modelData.kind === "ask" ? "Enter to ask"
             : "Enter"
     }
 
     MouseArea {
         anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPositionChanged: root.hovered()

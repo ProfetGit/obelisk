@@ -49,6 +49,7 @@ Item {
         id: area
         anchors.fill: parent
         enabled: root.interactive
+        cursorShape: Qt.PointingHandCursor
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPositionChanged: root.hovered()

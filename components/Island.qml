@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import qs.theme
+import qs.services
 
 // A floating pill lifted off the wallpaper: soft shadow, faint top light,
 // hairline edge. Width follows its content with a calm glide.
@@ -17,6 +18,8 @@ Item {
     // Docked: the bar is a solid strip, islands drop their float (shadow, edge) and
     // stay as faint plates so the groups still read.
     property bool flat: false
+    // Which piece of the bar this is; right-click an empty spot to customise it.
+    property string kind: ""
 
     implicitHeight: Theme.bar.island
     implicitWidth: shown ? row.implicitWidth + padding + rightPadding : 0
@@ -85,6 +88,13 @@ Item {
             GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.07) }
             GradientStop { position: 1; color: "transparent" }
         }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.kind !== ""
+        acceptedButtons: Qt.RightButton
+        onClicked: BarLayout.customize(root.kind)
     }
 
     Item {

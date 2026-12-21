@@ -161,6 +161,7 @@ Item {
             MouseArea {
                 id: area
                 anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
                 preventStealing: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton

@@ -1,8 +1,11 @@
 import os
 import queue
 import shutil
+import subprocess
+import tarfile
 import threading
 import time
+import zipfile
 
 from PyQt6.QtCore import QObject, pyqtProperty, pyqtSignal, pyqtSlot
 
@@ -12,6 +15,24 @@ from .fsutil import Gio, GLib, human_size
 
 class Cancelled(Exception):
     pass
+
+
+# Longest suffix first, so ".tar.gz" matches before a bare ".gz" would.
+_ARCHIVE_KINDS = (
+    (".tar.gz", "tar"), (".tar.bz2", "tar"), (".tar.xz", "tar"),
+    (".tgz", "tar"), (".tbz2", "tar"), (".tbz", "tar"), (".txz", "tar"),
+    (".tar", "tar"), (".zip", "zip"), (".rar", "rar"),
+)
+
+
+def archive_info(path):
+    """(name without the archive suffix, kind) for a supported archive, else (None, None)."""
+    name = os.path.basename(path)
+    low = name.lower()
+    for suf, kind in _ARCHIVE_KINDS:
+        if low.endswith(suf) and len(name) > len(suf):
+            return name[: -len(suf)], kind
+    return None, None
 
 
 class _Bridge(QObject):
@@ -54,19 +75,23 @@ def trash_count():
 
 
 def _remove_trash_item(p):
+    ok = True
     if os.path.isdir(p) and not os.path.islink(p):
         shutil.rmtree(p, ignore_errors=True)
+        if os.path.lexists(p):
+            ok = False
     else:
         try:
             os.unlink(p)
         except OSError:
-            pass
+            ok = False
     ctx = fsutil.trash_context(p)
     if ctx:
         try:
             os.unlink(os.path.join(ctx[1], os.path.basename(p) + ".trashinfo"))
         except OSError:
             pass
+    return ok
 
 
 class OperationManager(QObject):
@@ -247,7 +272,26 @@ class OperationManager(QObject):
         s.copy(d, flags, self._cancellable, cb, None)
         self._done += size
 
-    def _copy_tree(self, src, dst, move, created, moved, errors):
+    def _stash_existing(self, dst, replaced):
+        # "Replace" used to overwrite dst in place with no way back. Trash the
+        # old item first and remember it, so undo can restore it afterwards.
+        try:
+            name = self._trash_one(dst)
+        except GLib.Error:
+            name = None
+        if name:
+            replaced.append((dst, name))
+            return True
+        try:
+            if os.path.isdir(dst) and not os.path.islink(dst):
+                shutil.rmtree(dst)
+            else:
+                os.unlink(dst)
+        except OSError:
+            pass
+        return False
+
+    def _copy_tree(self, src, dst, move, created, moved, replaced, errors):
         self._check()
         name = os.path.basename(src)
         isdir = os.path.isdir(src) and not os.path.islink(src)
@@ -275,8 +319,8 @@ class OperationManager(QObject):
                 if os.path.abspath(dst).startswith(os.path.abspath(src) + os.sep):
                     raise OSError("Can't copy a folder into itself")
                 merged = os.path.isdir(dst) and not os.path.islink(dst)
-                if overwrite and not merged:
-                    os.unlink(dst) if not os.path.isdir(dst) else None
+                if overwrite and not merged and os.path.lexists(dst):
+                    self._stash_existing(dst, replaced)
                 if not merged:
                     os.mkdir(dst)
                     created.append(dst)
@@ -284,22 +328,31 @@ class OperationManager(QObject):
                     shutil.copystat(src, dst)
                 except OSError:
                     pass
+                # A merge (dst already existed) can't be undone as one unit — it
+                # would drag along files that were already there. Let each child
+                # register its own undo pair instead of collapsing to this one.
+                child_moved = moved if merged else None
                 for child in sorted(os.listdir(src)):
-                    self._copy_tree(os.path.join(src, child), os.path.join(dst, child), move, [], None, errors)
+                    self._copy_tree(os.path.join(src, child), os.path.join(dst, child), move, [], child_moved, replaced, errors)
                 if move:
                     try:
                         os.rmdir(src)
                     except OSError:
                         pass
+                if moved is not None and not merged:
+                    moved.append((src, dst))
             else:
+                if overwrite and os.path.lexists(dst):
+                    self._stash_existing(dst, replaced)
+                    overwrite = False
                 self._copy_file(src, dst, overwrite)
                 self._copied += 1
                 if dst not in created and not overwrite:
                     created.append(dst)
                 if move:
                     os.unlink(src)
-            if moved is not None:
-                moved.append((src, dst))
+                if moved is not None:
+                    moved.append((src, dst))
         except Cancelled:
             raise
         except GLib.Error as ex:
@@ -319,7 +372,7 @@ class OperationManager(QObject):
             total_b += b
             total_i += 1
         self._total, self._items_total = total_b, total_i
-        created, moved, errors = [], [], []
+        created, moved, replaced, errors = [], [], [], []
         same_fs = all(fsutil.same_device(s, destdir) for s in sources)
         for src in sources:
             self._check()
@@ -337,19 +390,19 @@ class OperationManager(QObject):
                     continue
                 except OSError:
                     pass
-            self._copy_tree(src, dst, move, created, moved if move else [], errors)
+            self._copy_tree(src, dst, move, created, moved if move else [], replaced, errors)
             if not move and created:
                 pass
         n = len(moved) if move else len(created)
         if errors:
             return f"Couldn't finish: {errors[0]}" + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else ""), \
-                ({"kind": "move", "pairs": moved} if move and moved else None)
+                ({"kind": "move", "pairs": moved, "replaced": replaced} if move and moved else None)
         if move:
             return ("Moved " + (f"“{os.path.basename(moved[0][1])}”" if len(moved) == 1 else _plural(len(moved), "item"))
-                    if moved else ""), ({"kind": "move", "pairs": moved} if moved else None)
+                    if moved else ""), ({"kind": "move", "pairs": moved, "replaced": replaced} if moved else None)
         n = max(len(created), self._copied)
         label = f"“{os.path.basename(created[0])}”" if len(created) == 1 and n == 1 else _plural(n, "item")
-        return (f"Copied {label}" if n else ""), ({"kind": "copy", "paths": created} if created else None)
+        return (f"Copied {label}" if n else ""), ({"kind": "copy", "paths": created, "replaced": replaced} if created else None)
 
     def _trash_one(self, p):
         before = set(fsutil.trash_items())
@@ -387,33 +440,101 @@ class OperationManager(QObject):
     def _job_delete(self, paths):
         self._br.started.emit("Deleting")
         self._items_total = len(paths)
-        errors = 0
+        errors = []
+        ok = 0
         for p in paths:
             self._check()
             self._report(0, os.path.basename(p))
             try:
                 if fsutil.trash_context(p):
-                    _remove_trash_item(p)
+                    if not _remove_trash_item(p):
+                        raise OSError(None, "Couldn't remove")
                 elif os.path.isdir(p) and not os.path.islink(p):
                     shutil.rmtree(p)
                 else:
                     os.unlink(p)
-            except OSError:
-                errors += 1
+                ok += 1
+            except OSError as ex:
+                errors.append(f"{os.path.basename(p)}: {ex.strerror or ex}")
             self._items_done += 1
-        ok = len(paths) - errors
-        return ("Deleted " + _plural(ok, "item") if ok else "Couldn't delete") + (f" ({errors} failed)" if errors and ok else ""), None
+        if errors and not ok:
+            return f"Couldn't delete: {errors[0]}" + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else ""), None
+        msg = "Deleted " + _plural(ok, "item") if ok else "Couldn't delete"
+        if errors:
+            msg += f" ({len(errors)} failed)"
+        return msg, None
 
     def _job_empty(self):
         self._br.started.emit("Emptying Trash")
         names = fsutil.trash_items()
         self._items_total = len(names)
+        failed = 0
         for n in names:
             self._check()
             self._report(0, os.path.basename(n))
-            _remove_trash_item(n)
+            if not _remove_trash_item(n):
+                failed += 1
             self._items_done += 1
-        return "Trash emptied", None
+        if failed:
+            return f"Couldn't empty Trash: {_plural(failed, 'item')} left" + (f" (of {len(names)})" if len(names) > failed else ""), None
+        return "Trash emptied" if names else "Trash was already empty", None
+
+    def _extract_one(self, src, errors, destdir=None):
+        name, kind = archive_info(src)
+        if kind is None:
+            errors.append(f"{os.path.basename(src)}: not a supported archive")
+            return None
+        if destdir is None:
+            destdir = os.path.dirname(src)
+        outdir = os.path.join(destdir, fsutil.unique_name(destdir, name or "Extracted"))
+        try:
+            os.mkdir(outdir)
+        except OSError as ex:
+            errors.append(f"{os.path.basename(src)}: {ex.strerror or ex}")
+            return None
+        try:
+            if kind == "zip":
+                with zipfile.ZipFile(src) as zf:
+                    for m in zf.infolist():
+                        self._check()
+                        self._report(0, m.filename)
+                        zf.extract(m, outdir)
+            elif kind == "tar":
+                with tarfile.open(src) as tf:
+                    tf.extractall(outdir, filter="data")
+            elif kind == "rar":
+                self._check()
+                r = subprocess.run(["unrar", "x", "-o+", "-idq", src, outdir + os.sep],
+                                    capture_output=True, text=True)
+                if r.returncode != 0:
+                    raise OSError(r.stderr.strip() or "unrar failed")
+        except Cancelled:
+            shutil.rmtree(outdir, ignore_errors=True)
+            raise
+        except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError) as ex:
+            shutil.rmtree(outdir, ignore_errors=True)
+            errors.append(f"{os.path.basename(src)}: {getattr(ex, 'strerror', None) or str(ex)}")
+            return None
+        return outdir
+
+    def _job_extract(self, paths, destdir=None):
+        self._br.started.emit("Extracting")
+        self._items_total = len(paths)
+        created, errors = [], []
+        for p in paths:
+            self._check()
+            self._report(0, os.path.basename(p))
+            outdir = self._extract_one(p, errors, destdir)
+            if outdir:
+                created.append(outdir)
+            self._items_done += 1
+        if not created:
+            return (f"Couldn't extract: {errors[0]}" + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else "")
+                    if errors else ""), None
+        msg = "Extracted to " + (f"“{os.path.basename(created[0])}”" if len(created) == 1 else _plural(len(created), "folder"))
+        if errors:
+            msg += f" ({_plural(len(errors), 'item')} failed)"
+        return msg, {"kind": "copy", "paths": created, "replaced": []}
 
     def _restore_one(self, src):
         orig, _ = fsutil.read_trashinfo(src)
@@ -448,6 +569,17 @@ class OperationManager(QObject):
             return f"Couldn't restore: {errs[0]}" if errs else "", None
         return "Restored " + _plural(len(pairs), "item"), {"kind": "restore", "pairs": pairs}
 
+    def _restore_replaced(self, replaced):
+        # Files that "Replace" stashed in Trash instead of destroying outright
+        # (see _stash_existing) — put them back now the new copy is gone.
+        for dst, name in reversed(replaced):
+            if os.path.lexists(dst) or not os.path.lexists(name):
+                continue
+            try:
+                self._restore_one(name)
+            except (OSError, shutil.Error):
+                pass
+
     def _job_undo(self, u):
         self._br.started.emit("Undoing")
         k = u["kind"]
@@ -461,6 +593,8 @@ class OperationManager(QObject):
                 if os.path.lexists(dst) and not os.path.lexists(src):
                     os.makedirs(os.path.dirname(src), exist_ok=True)
                     shutil.move(dst, src)
+            if k == "move":
+                self._restore_replaced(u.get("replaced") or [])
             return "Undone", None
         if k == "trash":
             n = 0
@@ -478,6 +612,7 @@ class OperationManager(QObject):
                         self._trash_one(p)
                     except GLib.Error:
                         pass
+            self._restore_replaced(u.get("replaced") or [])
             return "Undone", None
         return "", None
 
@@ -504,6 +639,14 @@ class OperationManager(QObject):
     @pyqtSlot(list)
     def restore(self, paths):
         self._submit(self._job_restore, [str(p) for p in paths])
+
+    @pyqtSlot(list)
+    def extract(self, paths):
+        self._submit(self._job_extract, [str(p) for p in paths])
+
+    @pyqtSlot(list, str)
+    def extractTo(self, paths, destdir):
+        self._submit(self._job_extract, [str(p) for p in paths], destdir)
 
     @pyqtSlot()
     def undo(self):

@@ -5,7 +5,8 @@ import qs.components
 
 Island {
     id: root
-    shown: Config.settings.islandStats
+    kind: "stats"
+    shown: Config.settings.barStatCpu || Config.settings.barStatGpu || Config.settings.barStatRam
     padding: 12
     spacing: 16
     lit: mouse.containsMouse || open
@@ -56,9 +57,9 @@ Island {
         }
     }
 
-    Stat { icon: "cpu"; load: Stats.cpu; temp: Stats.cpuTemp; hot: Stats.cpuTemp >= 90 }
-    Stat { icon: "gpu"; load: Stats.gpu; temp: Stats.gpuTemp; hot: Stats.gpuTemp >= 83 }
-    Stat { icon: "ram"; load: Stats.ram; hot: Stats.ram >= 90 }
+    Stat { visible: Config.settings.barStatCpu; icon: "cpu"; load: Stats.cpu; temp: Config.settings.barStatTemps ? Stats.cpuTemp : -1; hot: Stats.cpuTemp >= 90 }
+    Stat { visible: Config.settings.barStatGpu; icon: "gpu"; load: Stats.gpu; temp: Config.settings.barStatTemps ? Stats.gpuTemp : -1; hot: Stats.gpuTemp >= 83 }
+    Stat { visible: Config.settings.barStatRam; icon: "ram"; load: Stats.ram; hot: Stats.ram >= 90 }
 
     overlay: MouseArea {
         id: mouse

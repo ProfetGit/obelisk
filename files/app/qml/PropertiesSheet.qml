@@ -22,6 +22,7 @@ Sheet {
             spacing: 4
             StyledText { width: parent.width; text: root.p.name ?? ""; font.pixelSize: Theme.font.xl - 2; font.weight: Font.Medium; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideMiddle }
             StyledText { text: (root.p.type ?? "") + (root.p.link ? " · link" : ""); color: Theme.color.textDim }
+            StyledText { visible: !root.p.isDir && !!root.p.mime; text: "(" + (root.p.mime ?? "") + ")"; color: Theme.color.textFaint; font.pixelSize: Theme.font.sm }
         }
         IconButton { icon: "close"; size: 28; color: Theme.color.textDim; onClicked: root.close() }
     }

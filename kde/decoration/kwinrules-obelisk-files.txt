@@ -1,0 +1,14 @@
+# Hide the KDE title bar for Obelisk Files (replaces the Darkly [Windeco Exception 0] HideTitleBar).
+# Merge into ~/.config/kwinrulesrc: append the group below, then add its UUID to
+# [General] Order (comma separated). Apply with:
+#   qdbus6 org.kde.KWin /KWin reconfigure
+# Undo: delete the group, remove the UUID from Order.
+
+[6f1d0c5e-2b7a-4c1e-9d43-0b5e7a8c1f20]
+Description=Obelisk Files no title bar
+noborder=true
+noborderrule=2
+types=1
+wmclass=obelisk-files
+wmclasscomplete=false
+wmclassmatch=1

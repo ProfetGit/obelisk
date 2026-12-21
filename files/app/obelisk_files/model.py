@@ -46,7 +46,7 @@ def entry_from_info(info, parent, trash=False):
     e.mtime = info.get_attribute_uint64("time::modified")
     e.ctime = info.get_attribute_uint64("time::created")
     e.isLink = info.get_is_symlink()
-    e.hidden = info.get_is_hidden()
+    e.hidden = info.get_is_hidden() or name.endswith("~")
     ct = info.get_attribute_string("standard::fast-content-type") or "application/octet-stream"
     if e.isDir:
         ct = "inode/directory"
@@ -124,7 +124,7 @@ class R(IntEnum):
 class _Bridge(QObject):
     listed = pyqtSignal(int, list, str, int)
     found = pyqtSignal(int, list)
-    searchDone = pyqtSignal(int)
+    searchDone = pyqtSignal(int, bool)
 
 
 class FolderModel(QAbstractListModel):
@@ -158,6 +158,7 @@ class FolderModel(QAbstractListModel):
         self._dirs_only = False
         self._searching = False
         self._search_cancel = None
+        self._search_capped = False
         self._selSize = 0
         self._selCount = 0
         self._total = 0
@@ -238,6 +239,10 @@ class FolderModel(QAbstractListModel):
     @pyqtProperty(bool, notify=searchingChanged)
     def searching(self):
         return self._searching
+
+    @pyqtProperty(bool, notify=searchingChanged)
+    def searchCapped(self):
+        return self._search_capped
 
     @pyqtProperty(int, notify=selectionChanged)
     def selectedCount(self):
@@ -523,6 +528,7 @@ class FolderModel(QAbstractListModel):
         self._gen += 1
         gen = self._gen
         self._searching = True
+        self._search_capped = False
         self.searchingChanged.emit()
         self._set_loading(True)
         self._all = []
@@ -571,7 +577,7 @@ class FolderModel(QAbstractListModel):
                             e.size = 0 if isdir else st.st_size
                             e.mtime, e.ctime, e.mode = int(st.st_mtime), int(st.st_ctime), st.st_mode
                             e.isLink = de.is_symlink()
-                            e.hidden = nm.startswith(".")
+                            e.hidden = nm.startswith(".") or nm.endswith("~")
                             e.ctype = "inode/directory" if isdir else (Gio.content_type_guess(nm, None)[0] or "application/octet-stream")
                             e.canWrite = os.access(de.path, os.W_OK)
                             e.nkey = natural_key(nm)
@@ -586,7 +592,7 @@ class FolderModel(QAbstractListModel):
                     last = time.monotonic()
             if batch and not cancel.is_set():
                 bridge.found.emit(gen, batch)
-            bridge.searchDone.emit(gen)
+            bridge.searchDone.emit(gen, n >= 5000)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -598,8 +604,11 @@ class FolderModel(QAbstractListModel):
             self._by_path[e.path] = e
         self._incremental()
 
-    def _on_search_done(self, gen):
+    def _on_search_done(self, gen, capped):
         if gen == self._gen:
+            if capped != self._search_capped:
+                self._search_capped = capped
+                self.searchingChanged.emit()
             self._set_loading(False)
             self.listingReady.emit()
 
@@ -609,6 +618,7 @@ class FolderModel(QAbstractListModel):
             self._search_cancel = None
         if self._searching:
             self._searching = False
+            self._search_capped = False
             self.searchingChanged.emit()
             self._set_loading(False)
 

@@ -1,15 +1,47 @@
 #!/usr/bin/env bash
-# obelisk install | on | off | status | reload | log | restore-plasma-dock
+# obelisk install | install-root-helper | on | off | status | reload | log | restore-plasma-dock
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 
 kwin_reconfigure() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null; }
+
+# For the dock's window previews (zkde_screencast). KWin versions that restrict it
+# offer it only to programs whose .desktop file asks for it, matched by Exec; the
+# packaged org.quickshell.desktop has no Exec line. KWin 6.8.4 offers it to all.
+desktop_grants() {
+    local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications" exe id f
+    local want="zkde_screencast_unstable_v1,org_kde_plasma_window_management"
+    exe="$(command -v quickshell || command -v qs)" || { echo "quickshell not found: no window previews" >&2; return 0; }
+    exe="$(readlink -f "$exe")"
+    mkdir -p "$apps"
+    for id in org.quickshell quickshell; do
+        f="$apps/$id.desktop"
+        if [ -f "$f" ]; then
+            # Already grants it (possibly with more interfaces): leave it alone.
+            if grep -qxF "Exec=$exe" "$f" && grep -q '^X-KDE-Wayland-Interfaces=.*zkde_screencast_unstable_v1' "$f" \
+                && grep -q '^X-KDE-Wayland-Interfaces=.*org_kde_plasma_window_management' "$f"; then continue; fi
+            [ -e "$f.before-obelisk" ] || cp -p "$f" "$f.before-obelisk"
+        fi
+        printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=Quickshell" "Icon=org.quickshell" "NoDisplay=true" \
+            "Exec=$exe" "X-KDE-Wayland-Interfaces=$want" > "$f"
+    done
+    if command -v kbuildsycoca6 >/dev/null; then kbuildsycoca6 >/dev/null 2>&1 || true; fi
+}
+
+# Optional: a root-owned copy of the updater's root half. obelisk-updates uses it
+# instead of the one in this checkout, which any program of yours could change.
+# Only coreutils' install runs as root here. Run again after the helper changes.
+install_root_helper() {
+    sudo install -D -o root -g root -m 0755 "$ROOT/tools/obelisk-update-root" /usr/local/lib/obelisk/obelisk-update-root
+    echo "installed /usr/local/lib/obelisk/obelisk-update-root"
+}
 
 install() {
     mkdir -p ~/.config/quickshell ~/.config/obelisk ~/.config/systemd/user ~/.local/bin
     ln -sfn "$ROOT" ~/.config/quickshell/obelisk
     ln -sfn "$ROOT/systemd/obelisk.service" ~/.config/systemd/user/obelisk.service
     ln -sfn "$ROOT/tools/obelisk" ~/.local/bin/obelisk
+    desktop_grants
     if kpackagetool6 --type KWin/Script --show obelisk-shortcuts >/dev/null 2>&1; then
         kpackagetool6 --type KWin/Script --upgrade "$ROOT/kwin/obelisk-shortcuts" >/dev/null
     else
@@ -83,11 +115,12 @@ status() {
 
 case "${1:-status}" in
     install) install ;;
+    install-root-helper) install_root_helper ;;
     on) on ;;
     off) off ;;
     status) status ;;
     reload) systemctl --user restart obelisk.service ;;
     log) qs log -c obelisk "${@:2}" ;;
     restore-plasma-dock) restore_plasma_dock ;;
-    *) echo "usage: obelisk install|on|off|status|reload|log|restore-plasma-dock" >&2; exit 2 ;;
+    *) echo "usage: obelisk install|install-root-helper|on|off|status|reload|log|restore-plasma-dock" >&2; exit 2 ;;
 esac

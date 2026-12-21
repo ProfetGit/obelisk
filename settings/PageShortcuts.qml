@@ -58,6 +58,7 @@ ColumnLayout {
         { title: "Open", rows: [
             ["Obelisk: Launcher", "Launcher (tap Meta on its own)"], ["Obelisk: Control center", "Control center"],
             ["Obelisk: Clipboard", "Clipboard history"], ["Obelisk: Wallpaper", "Wallpaper picker"],
+            ["Obelisk: Assistant", "AI assistant"], ["Obelisk: Ask about screen", "Ask AI about part of the screen"], ["Obelisk: Ask about text", "Ask AI about highlighted text"],
             ["Obelisk: Settings", "These settings"], ["Obelisk: Power menu", "Power menu"] ] },
         { title: "Windows", rows: [
             ["Walk Through Windows", "Switch windows"], ["Lock Session", "Lock the screen"] ] },

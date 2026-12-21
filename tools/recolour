@@ -100,6 +100,13 @@ def apply_kde(p):
     r, g, b = (round(v * 255) for v in rgb(p["deep"]))
     for key in ("AccentColor", "LastUsedCustomAccentColor"):
         subprocess.run(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", key, f"{r},{g},{b}"])
+    kvantum(p["deep"])
+
+
+def kvantum(accent):
+    gen = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "kde", "kvantum", "make-kvantum.py")
+    if os.path.exists(gen):
+        subprocess.run([sys.executable, gen, "--accent", accent], capture_output=True, timeout=30)
 
 
 def apply_gtk(p):
@@ -183,6 +190,7 @@ def main(argv):
         subprocess.run(["plasma-apply-colorscheme", "--accent-color", "#5c5c5c"], capture_output=True, timeout=30)
         for key in ("AccentColor", "LastUsedCustomAccentColor"):
             subprocess.run(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", key, "92,92,92"])
+        kvantum("#5c5c5c")
         try:
             os.remove(STATE)
         except OSError:

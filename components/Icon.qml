@@ -29,6 +29,13 @@ Item {
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: root.glyph?.d ?? "" }
         }
+        // Second face of two-tone glyphs: the same colour, in shade.
+        ShapePath {
+            fillColor: root.glyph?.shade ? Qt.alpha(root.color, root.color.a * 0.45) : "transparent"
+            strokeColor: "transparent"
+            strokeWidth: 0
+            PathSvg { path: root.glyph?.shade ?? "" }
+        }
     }
     Behavior on color { CAnim {} }
 }

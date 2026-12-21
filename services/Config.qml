@@ -41,6 +41,42 @@ Singleton {
             property int dockHideDelay: 400
             property bool islandMusic: true
             property bool islandStats: true
+            // Top bar layout ({ left, center, right }); empty = the standard bar.
+            property var barLayout: ({})
+            property bool barAppsButton: true
+            property bool barAiButton: true
+            // Assistant: quick | smart | deep | private; short | normal | long.
+            property string aiMode: "smart"
+            property string aiLength: "normal"
+            property string aiEffort: "medium"
+            // claude | codex | agy | local, and the model picked for Codex / Antigravity.
+            property string aiProvider: "claude"
+            property string aiCodexModel: ""
+            property string aiAgyModel: ""
+            property string aiAbout: ""
+            property int aiTextSize: 14
+            property bool aiWide: false
+            // Keep the assistant panel on screen whatever else is opened or clicked.
+            property bool aiPinned: false
+            property bool aiNotify: true
+            // Run everything without Allow / No. Off unless the user switches it on.
+            property bool aiFullAccess: false
+            // Keep short notes about the user between chats.
+            property bool aiMemory: true
+            property bool aiMcp: true
+            property string aiVoice: "af_heart"
+            property bool barAppsName: true
+            property bool barStatCpu: true
+            property bool barStatGpu: true
+            property bool barStatRam: true
+            property bool barStatTemps: true
+            property bool barTime: true
+            property bool barVolume: true
+            property bool barAlerts: true
+            property bool barControls: true
+            property list<string> barHiddenTray: []
+            // "app:<desktop id>" or "action:<name>".
+            property list<string> barShortcuts: ["action:screenshot", "action:clipboard", "action:lock"]
             // Bar clock: 24-hour, seconds, date next to the time.
             property bool clock24h: true
             property bool clockSeconds: false
@@ -52,7 +88,9 @@ Singleton {
             property bool dnd: false
             property real dndUntil: 0          // ms since epoch; 0 = until turned off
             property list<string> mutedApps: []        // no pop-ups (and no sound)
-            property list<string> silencedApps: []     // pop-ups, but no sound
+            // Discord/Vesktop always play their own sound; seeded here (not hardcoded in
+            // Notifs.qml) so the user can un-quiet them from the normal "…" menu too.
+            property list<string> silencedApps: ["Discord", "Vesktop"]     // pop-ups, but no sound
             property list<string> silencedKinds: []    // no sound for a kind, e.g. "transfer"
             property list<string> pinned: []
             // Items: an app id string, or { "name": "...", "apps": [ids] } for a group.

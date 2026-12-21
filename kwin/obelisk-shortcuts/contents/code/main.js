@@ -11,6 +11,13 @@ registerShortcut("Obelisk: Clipboard", "Obelisk: Clipboard history", "Meta+V", f
 });
 registerShortcut("Obelisk: Power menu", "Obelisk: Power menu", "Meta+Esc", function () { send("power"); });
 registerShortcut("Obelisk: Wallpaper", "Obelisk: Wallpaper picker", "Meta+Shift+W", function () { send("wallpaper"); });
+registerShortcut("Obelisk: Assistant", "Obelisk: AI assistant", "Meta+Z", function () { send("ai"); });
+registerShortcut("Obelisk: Ask about screen", "Obelisk: Ask AI about part of the screen", "Meta+Shift+Z", function () {
+    callDBus("org.obelisk.Shell", "/org/obelisk/Shell", "org.obelisk.Shell", "Command", "ai", "screen");
+});
+registerShortcut("Obelisk: Ask about text", "Obelisk: Ask AI about highlighted text", "Meta+X", function () {
+    callDBus("org.obelisk.Shell", "/org/obelisk/Shell", "org.obelisk.Shell", "Command", "ai", "text");
+});
 registerShortcut("Obelisk: Settings", "Obelisk: Settings", "Meta+,", function () { send("settings"); });
 
 function dock(n) {

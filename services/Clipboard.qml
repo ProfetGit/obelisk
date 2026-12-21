@@ -90,4 +90,15 @@ Singleton {
     }
     Timer { id: pngRestart; interval: 2000; onTriggered: pngWatcher.running = true }
     readonly property string storeTool: Quickshell.shellDir + "/tools/clip-store"
+
+    // A `wl-paste --watch` can go quietly deaf (stops seeing clipboard changes, e.g. after
+    // a KWin reconfigure) while the process itself is still alive, so the exit-triggered
+    // restarts above never fire. Recycle both watchers on a timer so a stuck one can't stay
+    // stuck for long; a fresh `wl-paste --watch` re-registers with the compositor.
+    Timer {
+        interval: 5 * 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: { watcher.running = false; pngWatcher.running = false; }
+    }
 }

@@ -5,6 +5,12 @@ import Quickshell
 // 24x24 vector glyphs. fill: solid shapes, otherwise 2px rounded strokes.
 Singleton {
     readonly property var glyphs: ({
+        obelisk: { fill: true, d: "M12 0.8L7.8 6.67 12 8z M7.8 9.33L12 10.67V23.2L5.5 21.33z", shade: "M12 0.8l4.2 5.87L12 8z M16.2 9.33L12 10.67V23.2l6.5-1.87z" },
+        list: { fill: false, d: "M9 6.5h11 M9 12h11 M9 17.5h11 M4.5 6.5h.01 M4.5 12h.01 M4.5 17.5h.01" },
+        bookmark: { fill: false, d: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" },
+        paperclip: { fill: false, d: "M20 11.5l-7.8 7.8a5 5 0 0 1-7-7l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3" },
+        send: { fill: false, d: "M12 19V6 M6.5 11.5L12 6l5.5 5.5" },
+        stopSquare: { fill: true, d: "M7 7h10v10H7z" },
         play: { fill: true, d: "M8 5.6v12.8a1.1 1.1 0 0 0 1.7.93l10.2-6.4a1.1 1.1 0 0 0 0-1.86L9.7 4.67A1.1 1.1 0 0 0 8 5.6z" },
         pause: { fill: true, d: "M6.5 5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1z M13.5 5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1z" },
         next: { fill: true, d: "M5 6.3v11.4a.9.9 0 0 0 1.4.75l8.3-5.7a.9.9 0 0 0 0-1.5L6.4 5.55A.9.9 0 0 0 5 6.3z M17 5.5a1 1 0 0 1 2 0v13a1 1 0 0 1-2 0z" },
@@ -18,8 +24,28 @@ Singleton {
         search: { fill: false, d: "M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13z M15.6 15.6L20 20" },
         equals: { fill: false, d: "M6 9.5h12 M6 14.5h12" },
         open: { fill: false, d: "M14 4h6v6 M20 4l-8.5 8.5 M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" },
+        folder: { fill: false, d: "M4 7.5a2 2 0 0 1 2-2h3.3l1.6 2H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" },
         star: { fill: false, d: "M12 3.8l2.5 5.1 5.6.8-4.05 3.95.95 5.55L12 16.6l-5 2.6.95-5.55L3.9 9.7l5.6-.8z" },
         starFilled: { fill: true, d: "M12 2.8a1 1 0 0 1 .9.56l2.3 4.65 5.13.75a1 1 0 0 1 .55 1.7l-3.71 3.62.88 5.11a1 1 0 0 1-1.45 1.05L12 17.93l-4.6 2.42a1 1 0 0 1-1.45-1.05l.88-5.11L3.12 10.46a1 1 0 0 1 .55-1.7l5.13-.75 2.3-4.65A1 1 0 0 1 12 2.8z" },
+        plug: { fill: false, d: "M9 3v5 M15 3v5 M6.5 8h11v3a5.5 5.5 0 0 1-11 0z M12 16.5V21" },
+        mapPin: { fill: false, d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z M12 7.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5z" },
+        sun: { fill: false, d: "M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4" },
+        cloud: { fill: false, d: "M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.7 4.4 4.4 0 0 0 7.5 18.5z" },
+        cloudSun: { fill: false, d: "M7.5 19h9.5a3.8 3.8 0 0 0 .5-7.55A5.2 5.2 0 0 0 8.2 10 4.3 4.3 0 0 0 7.5 19z M6 7.5L4.8 6.3 M10 4.8V3 M3.8 10.5H2.2 M13.4 6.3l1.2-1.2" },
+        rain: { fill: false, d: "M7.5 15h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 6.2 4.4 4.4 0 0 0 7.5 15z M8.5 18.5l-1 2 M12.5 18.5l-1 2 M16.5 18.5l-1 2" },
+        snow: { fill: false, d: "M7.5 15h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 6.2 4.4 4.4 0 0 0 7.5 15z M8.5 19h.01 M12 20.5h.01 M15.5 19h.01 M12 18h.01" },
+        storm: { fill: false, d: "M7.5 14h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 5.2 4.4 4.4 0 0 0 7.5 14z M12.8 14l-2.3 3.6h3L11.5 21" },
+        fog: { fill: false, d: "M5 9h14 M3 13h18 M6 17h12" },
+        minus: { fill: false, d: "M5 12h14" },
+        download: { fill: false, d: "M12 4v11 M7 10.5l5 5 5-5 M5 19.5h14" },
+        timer: { fill: false, d: "M12 8v4.5l3 1.5 M12 4.5a8 8 0 1 1 0 16a8 8 0 1 1 0-16z M9.5 2.5h5" },
+        file: { fill: false, d: "M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z M14 3.5V8h4.5" },
+        chart: { fill: false, d: "M5 20V5 M5 20h15 M9 16v-4 M13 16V8 M17 16v-6" },
+        route: { fill: false, d: "M6 19a2 2 0 1 0 0-4a2 2 0 0 0 0 4z M18 9a2 2 0 1 0 0-4a2 2 0 0 0 0 4z M8 17h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" },
+        layers: { fill: false, d: "M12 3.5l8.5 4.5-8.5 4.5L3.5 8z M3.5 12l8.5 4.5 8.5-4.5 M3.5 16l8.5 4.5 8.5-4.5" },
+        drop: { fill: false, d: "M12 3.5s6 6.2 6 10.5a6 6 0 0 1-12 0c0-4.3 6-10.5 6-10.5z" },
+        wind: { fill: false, d: "M3.5 9.5h10a2.5 2.5 0 1 0-2.5-2.5 M3.5 14h14a2.5 2.5 0 1 1-2.5 2.5" },
+        expand: { fill: false, d: "M14 4h6v6 M10 20H4v-6 M20 4l-7 7 M4 20l7-7" },
         plus: { fill: false, d: "M12 5v14 M5 12h14" },
         pin: { fill: false, d: "M9 4h6 M10 4v5l-3 4h10l-3-4V4 M12 13v7" },
         unpin: { fill: false, d: "M9 4h6 M10 4v5l-3 4h10l-3-4V4 M12 13v7 M4 4l16 16" },
@@ -75,6 +101,10 @@ Singleton {
         history: { fill: false, d: "M4.5 12a7.5 7.5 0 1 0 2.2-5.3 M4.5 4.5v4h4 M12 8v4.5l3 2" },
         keyboard: { fill: false, d: "M4 6.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z M7 10h.01 M10.3 10h.01 M13.7 10h.01 M17 10h.01 M8 14h8" },
         palette: { fill: false, d: "M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.9 1.4-1.9-.5-1.2.3-2.6 1.7-2.6h1.9a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9z M7.5 11h.01 M9.5 7.5h.01 M14.5 7.5h.01 M16.5 11h.01" },
-        warning: { fill: false, d: "M12 4.5l8.5 15h-17z M12 10v4 M12 17h.01" }
+        warning: { fill: false, d: "M12 4.5l8.5 15h-17z M12 10v4 M12 17h.01" },
+        repeat: { fill: false, d: "M17 4.5L20 7.5 17 10.5 M4 12.5v-2a3 3 0 0 1 3-3h13 M7 19.5l-3-3 3-3 M20 11.5v2a3 3 0 0 1-3 3H4" },
+        repeatOne: { fill: false, d: "M17 4.5L20 7.5 17 10.5 M4 12.5v-2a3 3 0 0 1 3-3h13 M7 19.5l-3-3 3-3 M20 11.5v2a3 3 0 0 1-3 3H4 M11.5 10l1.5-1v5" },
+        heart: { fill: false, d: "M12 20s-7-4.5-7-10.2A4.3 4.3 0 0 1 12 6.6a4.3 4.3 0 0 1 7 3.2C19 15.5 12 20 12 20z" },
+        heartFilled: { fill: true, d: "M12 20.6l-1.1-.7C5.8 16.5 3 13 3 9.3A5.1 5.1 0 0 1 8.1 4.2c1.6 0 3.1.8 3.9 2 .8-1.2 2.3-2 3.9-2A5.1 5.1 0 0 1 21 9.3c0 3.7-2.8 7.2-7.9 10.6z" }
     })
 }

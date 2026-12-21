@@ -148,7 +148,7 @@ PanelWindow {
         menuOpen = true;
     }
 
-    // Open, the app's own actions (e.g. "New private window"), then pin/favourite/hide.
+    // Open, the app's own actions (e.g. "New private window"), then pin/favourite/hide/uninstall.
     function appMenuEntries(entry, extra) {
         const e = [{ text: "Open", icon: "open", action: "open" }];
         const acts = Array.from(entry.actions || []);
@@ -161,6 +161,11 @@ PanelWindow {
         e.push(Search.isHidden(entry.id)
             ? { text: "Show in launcher", icon: "open", action: "unhide" }
             : { text: "Hide from launcher", icon: "close", action: "hide" });
+        const uninst = Search.uninstallInfo(entry.id);
+        if (uninst) {
+            e.push({ separator: true });
+            e.push({ text: "Uninstall", confirm: "Click again to uninstall", icon: "trash", action: "uninstall", info: uninst, danger: true });
+        }
         return e;
     }
 
@@ -222,8 +227,19 @@ PanelWindow {
         else if (e.action === "appaction") { Array.from(c.entry.actions)[e.index].execute(); close(); }
         else if (e.action === "pin") Search.setPinned(c.entry.id, true);
         else if (e.action === "unpin") Search.setPinned(c.entry.id, false);
-        else if (e.action === "hide") Search.setHidden(c.entry.id, true);
-        else if (e.action === "unhide") Search.setHidden(c.entry.id, false);
+        else if (e.action === "hide" || e.action === "unhide") {
+            const y = grid ? grid.contentY : 0;
+            Search.setHidden(c.entry.id, e.action === "hide");
+            if (grid) {
+                sel = Math.min(sel, Math.max(0, top.length + gridApps.length - 1));
+                grid.restoreY(y);
+            }
+        }
+        else if (e.action === "uninstall") {
+            const entry = c.entry;
+            close();
+            Search.uninstallApp(entry, e.info);
+        }
     }
 
     function firstResult() {
@@ -406,7 +422,14 @@ PanelWindow {
                         opacity: win.searching ? 0 : 1
                         visible: opacity > 0
                         Behavior on opacity { Anim { duration: Theme.anim.fast } }
-                        Behavior on contentY { Anim {} }
+                        Behavior on contentY { id: scrollBehavior; Anim {} }
+
+                        function restoreY(y) {
+                            const maxY = Math.max(originY, originY + contentHeight - height);
+                            scrollBehavior.enabled = false;
+                            contentY = Math.max(originY, Math.min(y, maxY));
+                            scrollBehavior.enabled = true;
+                        }
 
                         header: Column {
                             property alias favGrid: favArrange

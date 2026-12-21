@@ -406,11 +406,14 @@ PanelWindow {
                     onClicked: win.openFolder(modelData)
                 }
                 // The list swallows wheel events itself; this layer (clicks and hover pass through) scrolls it.
-                MouseArea {
+                Item {
                     anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
                     z: 5
-                    onWheel: w => win.glide(chips, w, 1)
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        target: null
+                        onWheel: w => win.glide(chips, w, 1)
+                    }
                 }
                 // Fades at the ends say "there's more".
                 Rectangle {
@@ -465,11 +468,14 @@ PanelWindow {
             model: win.entries
             onWidthChanged: if (win.want) Qt.callLater(win.centre)
 
-            MouseArea {
+            Item {
                 anchors.fill: parent
-                acceptedButtons: Qt.NoButton
                 z: 5
-                onWheel: w => win.glide(strip, w, 2.2)
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    target: null
+                    onWheel: w => win.glide(strip, w, 2.2)
+                }
             }
 
             // Thin bar under the tiles; drag it or click the track to jump.

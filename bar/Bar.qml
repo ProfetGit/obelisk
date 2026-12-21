@@ -67,6 +67,25 @@ PanelWindow {
     }
     Component.onCompleted: dockCheck.start()
 
+    // Other screens only carry the music and the clock.
+    function pieces(zone) { return BarLayout.layout[zone].filter(id => bar.primary || id === "music" || id === "clock"); }
+
+    Component { id: appsPiece; AppIsland { flat: bar.docked } }
+    Component { id: shortcutsPiece; QuickIsland { flat: bar.docked } }
+    Component { id: musicPiece; MusicIsland { compact: !bar.primary; flat: bar.docked } }
+    Component { id: statsPiece; StatsIsland { flat: bar.docked } }
+    Component { id: trayPiece; TrayIsland { flat: bar.docked } }
+    Component { id: downloadsPiece; DownloadIsland { flat: bar.docked } }
+    Component { id: clockPiece; ClockIsland { withControls: bar.primary; flat: bar.docked } }
+    Component {
+        id: piece
+        Loader {
+            required property string modelData
+            sourceComponent: ({ apps: appsPiece, shortcuts: shortcutsPiece, music: musicPiece, stats: statsPiece, tray: trayPiece, downloads: downloadsPiece, clock: clockPiece })[modelData]
+            visible: item !== null && (item.shown || item.opacity > 0)
+        }
+    }
+
     property bool entered: false
     // After the welcome (once per login) the islands glide in; on a reload right away.
     Timer { running: Welcome.done; interval: 60; onTriggered: bar.entered = true }
@@ -100,16 +119,23 @@ PanelWindow {
             y: bar.islandTop
             Behavior on y { Anim { duration: Theme.anim.slow } }
             spacing: Theme.bar.gap
-            AppIsland { visible: bar.primary; flat: bar.docked }
+            Repeater {
+                model: bar.pieces("left")
+                delegate: piece
+            }
         }
 
-        MusicIsland {
+        // Centred, but never on top of the side groups.
+        Row {
             id: center
             y: bar.islandTop
             Behavior on y { Anim { duration: Theme.anim.slow } }
-            x: Math.round((parent.width - width) / 2)
-            compact: !bar.primary
-            flat: bar.docked
+            x: Math.round(Math.max(left.x + left.width + Theme.bar.gap, Math.min((parent.width - width) / 2, right.x - Theme.bar.gap - width)))
+            spacing: Theme.bar.gap
+            Repeater {
+                model: bar.pieces("center")
+                delegate: piece
+            }
         }
 
         Row {
@@ -118,10 +144,10 @@ PanelWindow {
             Behavior on y { Anim { duration: Theme.anim.slow } }
             x: parent.width - width - Theme.bar.edge
             spacing: Theme.bar.gap
-            layoutDirection: Qt.LeftToRight
-            StatsIsland { visible: bar.primary; flat: bar.docked }
-            TrayIsland { visible: bar.primary; bar: bar; flat: bar.docked }
-            ClockIsland { withControls: bar.primary; flat: bar.docked }
+            Repeater {
+                model: bar.pieces("right")
+                delegate: piece
+            }
         }
     }
 }

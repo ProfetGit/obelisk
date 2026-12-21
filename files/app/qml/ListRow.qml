@@ -25,7 +25,7 @@ Item {
     readonly property bool renaming: host.renameRow >= 0 && host.renameRow === index
 
     width: ListView.view ? ListView.view.width : 400
-    height: 34
+    height: host.rowH
 
     Rectangle {
         x: 6
@@ -44,7 +44,7 @@ Item {
     FileIcon {
         x: 18
         anchors.verticalCenter: parent.verticalCenter
-        size: 22
+        size: host.listIconSz
         iconName: row.iconName
         dim: row.cut || row.hidden
     }
@@ -110,7 +110,7 @@ Item {
     }
     StyledText {
         x: Config.nameColW
-        width: 90 - 12
+        width: Config.sizeColW - 12
         height: parent.height
         horizontalAlignment: Text.AlignRight
         text: row.sizeText
@@ -118,8 +118,8 @@ Item {
         font.pixelSize: Theme.font.sm
     }
     StyledText {
-        x: Config.nameColW + 90 + 12
-        width: 150 - 12
+        x: Config.nameColW + Config.sizeColW + 12
+        width: Config.modifiedColW - 12
         height: parent.height
         elide: Text.ElideRight
         text: row.modifiedText
@@ -127,7 +127,7 @@ Item {
         font.pixelSize: Theme.font.sm
     }
     StyledText {
-        x: Config.nameColW + 90 + 150 + 12
+        x: Config.nameColW + Config.sizeColW + Config.modifiedColW + 12
         width: Math.max(60, parent.width - x - 20)
         height: parent.height
         elide: Text.ElideRight

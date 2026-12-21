@@ -49,13 +49,16 @@ Item {
     }
 
     Cell { x: 6; width: Config.nameColW - 6; label: "Name"; key: "name" }
-    Cell { x: Config.nameColW; width: 90; label: "Size"; key: "size"; alignRight: true }
-    Cell { x: Config.nameColW + 90; width: 150; label: root.ctl.isTrash ? "Deleted" : "Modified"; key: "modified" }
-    Cell { x: Config.nameColW + 240; width: Math.max(60, root.width - x - 6); label: "Type"; key: "type" }
+    Cell { x: Config.nameColW; width: Config.sizeColW; label: "Size"; key: "size"; alignRight: true }
+    Cell { x: Config.nameColW + Config.sizeColW; width: Config.modifiedColW; label: root.ctl.isTrash ? "Deleted" : "Modified"; key: "modified" }
+    Cell { x: Config.nameColW + Config.sizeColW + Config.modifiedColW; width: Math.max(60, root.width - x - 6); label: "Type"; key: "type" }
 
-    Rectangle {
+    component Grip: Rectangle {
         id: grip
-        x: Config.nameColW - 4
+        property real startX
+        property real startW
+        property var getW
+        property var applyW
         width: 8
         height: parent.height
         color: "transparent"
@@ -70,15 +73,29 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.SplitHCursor
-            property real startX
-            property real startW
-            onPressed: m => { startX = mapToItem(root, m.x, 0).x; startW = Config.nameColW; }
+            onPressed: m => { grip.startX = grip.mapToItem(root, m.x, 0).x; grip.startW = grip.getW(); }
             onPositionChanged: m => {
                 if (!pressed) return;
-                const dx = mapToItem(root, m.x, 0).x - startX;
-                Config.nameColW = Math.max(180, Math.min(root.width - 340, startW + dx));
+                const dx = grip.mapToItem(root, m.x, 0).x - grip.startX;
+                grip.applyW(grip.startW + dx);
             }
         }
+    }
+
+    Grip {
+        x: Config.nameColW - 4
+        getW: () => Config.nameColW
+        applyW: w => { Config.nameColW = Math.max(180, Math.min(root.width - 340, w)); }
+    }
+    Grip {
+        x: Config.nameColW + Config.sizeColW - 4
+        getW: () => Config.sizeColW
+        applyW: w => { Config.sizeColW = Math.max(50, Math.min(220, w)); }
+    }
+    Grip {
+        x: Config.nameColW + Config.sizeColW + Config.modifiedColW - 4
+        getW: () => Config.modifiedColW
+        applyW: w => { Config.modifiedColW = Math.max(60, Math.min(320, w)); }
     }
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.color.border }
 }

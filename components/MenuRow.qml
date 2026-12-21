@@ -50,6 +50,7 @@ Item {
     MouseArea {
         id: area
         anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
         hoverEnabled: true
         onClicked: {
             if (root.confirm && !root.armed) { root.armed = true; return; }

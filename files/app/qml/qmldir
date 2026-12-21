@@ -25,6 +25,7 @@ MenuLayer 1.0 MenuLayer.qml
 PickerBar 1.0 PickerBar.qml
 ProgressIsland 1.0 ProgressIsland.qml
 PropertiesSheet 1.0 PropertiesSheet.qml
+ResizeEdges 1.0 ResizeEdges.qml
 Scrollbar 1.0 Scrollbar.qml
 SearchField 1.0 SearchField.qml
 Sheet 1.0 Sheet.qml
