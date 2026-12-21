@@ -122,6 +122,7 @@ Rectangle {
                     id: area
                     anchors.fill: parent
                     enabled: !entry.modelData.separator
+                    cursorShape: Qt.PointingHandCursor
                     hoverEnabled: true
                     onClicked: {
                         if (entry.modelData.confirm && !entry.armed) { root.arming = entry.index; return; }
