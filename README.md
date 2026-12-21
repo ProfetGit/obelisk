@@ -202,6 +202,8 @@ to your windows. Answers keep coming while the panel is closed; a dot on the bar
 - **You stay in charge:** looking is allowed, changes ask with *Allow / No*, and commands that need
   root are refused. An activity log lists every step, and most file changes can be undone.
   *Full access* turns the questions off; it is off until you switch it on.
+- **Run button:** shell commands in an answer open in a terminal window with one click, and the window
+  stays open afterwards. Nothing runs without the click.
 - **Memory:** short notes about you between chats, all visible and removable, or switched off.
 - **Connections:** add your own MCP servers, each with its own on / off and trust.
 - **Voice:** typing by voice (`whisper.cpp` with the `small.en` model) and reading aloud (`espeak-ng`).
