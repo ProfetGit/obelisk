@@ -19,7 +19,7 @@ PanelWindow {
 
     screen: modelData
     anchors { bottom: true; left: true; right: true }
-    implicitHeight: 480  // tall enough for the right-click menu; input is masked
+    implicitHeight: 520  // tall enough for the menu and window previews; input is masked
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     visible: primary && (!GameMode.sleeping || panel.opacity > 0.01)
@@ -41,8 +41,7 @@ PanelWindow {
         else { labelDelay.stop(); labelDisarm.restart(); }
     }
     Timer { id: labelDisarm; interval: 250; onTriggered: if (!dock.anyIconHovered) dock.labelsArmed = false }
-    readonly property bool idleDesktop: Tasks.activeAppId === "" && Ui.open === ""
-    readonly property bool wantShown: !GameMode.sleeping && Welcome.done && (pointerIn || menuOpen || idleDesktop)
+    readonly property bool wantShown: !GameMode.sleeping && Welcome.done && (pointerIn || menuOpen)
     property bool shown: false
 
     onWantShownChanged: {
@@ -61,7 +60,36 @@ PanelWindow {
     }
     Timer { id: menuCloseTimer; interval: 700; onTriggered: dock.menuOpen = false }
 
+    // ---- window previews --------------------------------------------------
+    property real previewX: 0
+    property bool previewWanted: false
+    readonly property bool previewShown: previewWanted && shown && !menuOpen
+    property var pendingPreview: null
+    // First one waits for the pointer to rest; after that they follow it.
+    Timer { id: previewOpen; interval: dock.previewShown ? 90 : 330; onTriggered: dock.applyPreview() }
+    Timer { id: previewClose; interval: 280; onTriggered: if (!previewHover.hovered && !dock.anyIconHovered) dock.previewWanted = false }
+    function applyPreview() {
+        const p = pendingPreview;
+        if (!p || !p.item || !p.item.hovered) return;
+        preview.appId = p.appId;
+        previewX = p.item.mapToItem(dock.contentItem, p.item.width / 2, 0).x;
+        previewWanted = true;
+    }
+    function previewHovered(item) {
+        if (item.hovered && item.windows > 0) {
+            pendingPreview = { item: item, appId: item.model.AppId };
+            previewClose.stop();
+            previewOpen.restart();
+        } else {
+            previewOpen.stop();
+            if (item.hovered) previewWanted = false;
+            else previewClose.restart();
+        }
+    }
+    function closePreview() { previewOpen.stop(); previewWanted = false; }
+
     mask: Region {
+        Region { item: dock.previewShown ? previewZone : nothing }
         Region { item: dock.shown ? hotZone : trigger }
         Region { item: dock.menuOpen ? menu : nothing }
     }
@@ -77,7 +105,7 @@ PanelWindow {
         }
     }
     Timer { id: publishTimer; interval: Theme.anim.slow + 250; onTriggered: dock.publishIcons() }
-    onShownChanged: if (shown) publishTimer.restart()
+    onShownChanged: if (shown) publishTimer.restart(); else closePreview()
     Connections {
         target: list
         function onCountChanged() { publishTimer.restart(); }
@@ -85,6 +113,7 @@ PanelWindow {
     }
 
     // ---- model ------------------------------------------------------------
+    readonly property var taskModel: tasks
     TM.TasksModel {
         id: tasks
         groupMode: TM.TasksModel.GroupApplications
@@ -272,16 +301,19 @@ PanelWindow {
 
                 delegate: DockItem {
                     id: item
-                    showLabel: !dock.menuOpen && dock.labelsArmed
-                    onHoveredChanged: dock.hoverCount = Math.max(0, dock.hoverCount + (hovered ? 1 : -1))
+                    showLabel: !dock.menuOpen && dock.labelsArmed && windows === 0
+                    onHoveredChanged: {
+                        dock.hoverCount = Math.max(0, dock.hoverCount + (hovered ? 1 : -1));
+                        dock.previewHovered(item);
+                    }
                     flash: dock.flashIndex === index
                     z: dragging ? 10 : 0
-                    onActivated: dock.activate(index)
+                    onActivated: { dock.closePreview(); dock.activate(index); }
                     onWheelStep: dir => dock.cycle(index, dir)
-                    onDragMoved: x => dock.dragTo(index, x)
+                    onDragMoved: x => { dock.closePreview(); dock.dragTo(index, x); }
                     onDragEnded: tasks.syncLaunchers()
                     onNewInstance: tasks.requestNewInstance(tasks.index(index, 0))
-                    onMenuRequested: dock.openMenu(index, item)
+                    onMenuRequested: { dock.closePreview(); dock.openMenu(index, item); }
                 }
 
                 add: Transition {
@@ -300,6 +332,31 @@ PanelWindow {
                 move: Transition { Anim { properties: "x" } }
                 moveDisplaced: Transition { Anim { properties: "x" } }
             }
+        }
+
+        // The card plus the gap down to the dock, so the pointer can travel up.
+        Item {
+            id: previewZone
+            x: preview.x
+            y: preview.y
+            width: preview.width
+            height: panel.y - preview.y
+        }
+        DockPreview {
+            id: preview
+            HoverHandler {
+                id: previewHover
+                enabled: dock.previewShown
+                onHoveredChanged: if (hovered) previewClose.stop(); else previewClose.restart()
+            }
+            tasks: dock.taskModel
+            shown: dock.previewShown
+            maxWidth: dock.width - 32
+            x: Math.round(Math.max(8, Math.min(dock.width - width - 8, dock.previewX - width / 2)))
+            y: panel.y - height - 10
+            onPicked: dock.closePreview()
+            onCountChanged: if (count === 0) dock.closePreview()
+            Behavior on x { enabled: preview.alive; Anim {} }
         }
 
         PopMenu {
