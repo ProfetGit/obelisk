@@ -1,0 +1,58 @@
+#!/bin/bash
+# Runs a command from the assistant's chat in a terminal window that stays open.
+#   obelisk-run <bash|zsh|fish|sh> <command text>
+# Only the Run button in the panel calls this; nothing runs without a click.
+set -u
+me=$(readlink -f "$0")
+
+if [ "${1:-}" = --inside ]; then
+    lang=$2 cmd=$3
+    # Ctrl+C stops the command, not this window.
+    trap : INT
+    printf '\e[2m%s\e[0m\n\n' "$cmd"
+    dir=$(mktemp)
+    case $lang in
+        fish) fish -c "function __obelisk_pwd --on-event fish_exit; pwd > '$dir'; end
+$cmd" ;;
+        *) "$lang" -c "trap 'pwd > \"$dir\"' EXIT
+$cmd" ;;
+    esac
+    code=$?
+    case $code in
+        0) printf '\n\e[32mFinished.\e[0m' ;;
+        130) printf '\n\e[33mStopped.\e[0m' ;;
+        *) printf '\n\e[31mEnded with an error (code %s).\e[0m' "$code" ;;
+    esac
+    printf ' \e[2mYou can keep typing here, or close the window.\e[0m\n'
+    # Carry on in the folder the command ended in.
+    cd "$(cat "$dir")" 2>/dev/null
+    rm -f "$dir"
+    trap - INT
+    exec "${SHELL:-/bin/bash}"
+fi
+
+lang=${1:-bash} cmd=${2:-}
+[ -n "$cmd" ] || exit 2
+command -v "$lang" >/dev/null || lang=bash
+cd "$HOME" || exit 1
+
+# Through a login shell, so the command finds the same programs as a normal terminal.
+login=${SHELL:-/bin/bash}
+case ${login##*/} in
+    fish) inside=("$login" -l -c 'exec $argv' "$me" --inside "$lang" "$cmd") ;;
+    *) inside=("$login" -l -c 'exec "$0" "$@"' "$me" --inside "$lang" "$cmd") ;;
+esac
+
+# Its own scope, so restarting the desktop shell doesn't close the window.
+scope=()
+if systemd-run --user --scope --collect --quiet true 2>/dev/null; then scope=(systemd-run --user --scope --collect --quiet --); fi
+
+for t in "${TERMINAL:-}" alacritty kitty konsole foot xterm; do
+    [ -n "$t" ] && command -v "$t" >/dev/null || continue
+    case ${t##*/} in
+        kitty | foot) exec "${scope[@]}" "$t" "${inside[@]}" ;;
+        *) exec "${scope[@]}" "$t" -e "${inside[@]}" ;;
+    esac
+done
+notify-send -a Assistant -i dialog-information -- "No terminal found" "Install one, such as Alacritty, to run commands from the chat."
+exit 1

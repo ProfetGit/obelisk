@@ -82,7 +82,7 @@ Item {
                     // Half-arrived while streaming: say so instead of showing the raw list.
                     if (items && items.length) push({ kind: "products", items: items.slice(0, 6), text: "" });
                     else push({ kind: "para", text: "*Getting the products ready…*" });
-                } else push({ kind: "code", lang: lang, text: code.join("\n") });
+                } else push({ kind: "code", lang: lang, text: code.join("\n"), closed: i < lines.length });
             } else if ((m = t.match(/^!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)$/))) { flush(); push({ kind: "rich", what: "images", src: JSON.stringify([{ url: m[2], caption: m[1] }]), text: "" }); }
             else if (!t) { flush(); blank = true; continue; }
             else if ((m = t.match(/^(#{1,6})\s+(.*?)\s*#*$/))) { flush(); push({ kind: "heading", level: m[1].length, text: m[2].replace(/\*\*/g, "") }); }
@@ -109,6 +109,35 @@ Item {
         }
         flush();
         return out;
+    }
+    // What the Run button would run, or "" for a block that is not a finished shell command.
+    readonly property var programs: /^(sudo|cd|ls|cat|echo|cp|mv|mkdir|chmod|ln|touch|grep|find|tar|unzip|curl|wget|git|gh|ssh|scp|rsync|docker|make|cmake|cargo|go|python3?|pip3?|pipx|uv|uvx|node|npm|npx|pnpm|bun|bunx|java|ollama|ffmpeg|pacman|yay|paru|flatpak|systemctl|journalctl|qs|qdbus6|gtk-launch|xdg-open|nvidia-smi|btop|htop|claude|codex)$/
+    function command(b) {
+        if (!b.closed) return "";
+        const lang = b.lang.split(/\s/)[0].toLowerCase();
+        const tagged = /^((ba|z|fi)?sh|shell|console|terminal|shell-?session)$/.test(lang);
+        if (!tagged && lang !== "" && lang !== "code") return "";
+        let lines = b.text.split("\n");
+        // "$ command" examples: only the commands, not the output shown under them.
+        if (lines.some(l => /^\s*\$ /.test(l))) {
+            const kept = [];
+            let more = false;
+            for (const l of lines) { const m = l.match(/^\s*\$ (.*)$/); if (m || more) { kept.push(m ? m[1] : l); more = /\\$/.test(l); } }
+            lines = kept;
+        }
+        const text = lines.join("\n").trim();
+        // Something to fill in first, or characters that don't show.
+        if (!text || /<[a-z][\w .-]*>/i.test(text) || /[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(text)) return "";
+        if (tagged) return text;
+        // No language given: every line has to look like a command.
+        return text.replace(/\\\n/g, " ").split("\n").every(l => {
+            const w = l.trim().split(/\s+/).filter(x => !/^[A-Z_][A-Z0-9_]*=/.test(x));
+            return !l.trim() || l.trim().startsWith("#") || programs.test(w[0] ?? "") || (/^(~|\.{1,2})?\/\S+$/.test(w[0] ?? "") && (w.length > 1 || /\/bin\/|\.sh$/.test(w[0])));
+        }) ? text : "";
+    }
+    function run(b) {
+        const lang = b.lang.split(/\s/)[0].toLowerCase();
+        Quickshell.execDetached([Quickshell.shellDir + "/tools/obelisk-run", /^(zsh|fish)$/.test(lang) ? lang : "bash", command(b)]);
     }
     function rich(b) {
         const lh = b.kind === "heading" ? 120 : b.kind === "plain" ? 135 : 142;
@@ -294,7 +323,19 @@ Item {
                             border.width: 1
                             border.color: Theme.color.border
                             Text { x: 14; y: 8; text: block.b.lang || "code"; color: Theme.color.textFaint; font.family: Theme.font.family; font.pixelSize: Theme.font.xs; renderType: Text.NativeRendering }
+                            Chip {
+                                visible: root.command(block.b) !== ""
+                                anchors.right: copyCode.left
+                                anchors.rightMargin: 4
+                                y: 5
+                                height: 22
+                                icon: "play"
+                                label: "Run"
+                                Tooltip { text: "Run in a terminal window"; show: parent.hovered }
+                                onClicked: root.run(block.b)
+                            }
                             IconButton {
+                                id: copyCode
                                 anchors.right: parent.right
                                 anchors.top: parent.top
                                 anchors.margins: 4
