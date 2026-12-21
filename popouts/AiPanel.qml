@@ -607,9 +607,32 @@ PanelWindow {
                             else if (e.matches(StandardKey.Paste)) { Ai.paste(); e.accepted = true; }
                             else if (e.key === Qt.Key_N && (e.modifiers & Qt.ControlModifier)) { Ai.reset(); e.accepted = true; }
                             else if (e.key === Qt.Key_Up && !input.text) { const t = win.lastSent(); if (t) { input.text = t; input.cursorPosition = input.length; } e.accepted = true; }
+                            else if (e.key === Qt.Key_Right && !e.modifiers && hint.offer) { input.text = Ai.suggestion; input.cursorPosition = input.length; e.accepted = true; }
                             else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) { win.submit(); e.accepted = true; }
                         }
-                        StyledText { visible: !input.text && !input.preeditText; text: "Ask or tell me something…"; color: Theme.color.textFaint }
+                        // The assistant's guess at your next message; the right arrow takes it.
+                        Row {
+                            id: hint
+                            readonly property bool offer: Ai.suggestion !== "" && !input.text && !input.preeditText
+                            visible: !input.text && !input.preeditText
+                            spacing: 8
+                            StyledText {
+                                width: Math.min(implicitWidth, typing.width - (arrow.visible ? arrow.width + 8 : 0))
+                                text: Ai.suggestion || "Ask or tell me something…"
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                color: Theme.color.textFaint
+                            }
+                            Rectangle {
+                                id: arrow
+                                visible: hint.offer
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 22; height: 17; radius: 5
+                                color: Theme.color.surface3
+                                StyledText { anchors.centerIn: parent; text: "→"; font.pixelSize: 11; color: Theme.color.textDim }
+                            }
+                        }
                     }
                 }
                 Rectangle {

@@ -62,3 +62,8 @@ Verified: service tests with fake claude + real ollama + whisper on a sample wav
 - `Ai.qml` decides where streamed words go with `fresh` (set after history, sync without partial text, and done), not with `busy`.
 - Stop (the send button while it works) now also kills the commands Claude was running (`descendants()`), background ones included.
 - Verified: isolated daemon with a fake claude (self-started turn arrives as one answer and is saved; Stop ends it and a running job in under 0.1 s), `handle()` replayed in node. Untested: the button pressed by hand in the live panel.
+
+## Assistant: suggested next message (2026-12-21)
+- The brain ends an answer with `[[next <nonce> text]]` (`suggesting()` in `obelisk_ai_memory.py`); `Filter` takes it out of the stream. Kept per chat (`next` in the chat file), sent with `history` and `done`, cleared by the next question, a retry or a self-started answer.
+- `Ai.suggestion` replaces the "Ask or tell me something…" text in the empty input box, with a small → key; Right arrow fills it in, Enter sends. No suggestion (goodbye, stopped answer): the old text. Claude, Codex and Antigravity get the instruction; the local private model does not.
+- Verified: filter with every split size, real Haiku through an isolated daemon (English, Finnish, goodbye gives none), real key presses on the input box code in an offscreen test. Untested: Codex and Antigravity, keys in the live panel.

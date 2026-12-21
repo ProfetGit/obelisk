@@ -16,6 +16,7 @@ Singleton {
     property bool fresh: true           // the next words start a new answer instead of joining the last one
     property string step: ""
     property string note: ""
+    property string suggestion: ""     // a likely next message, offered in the empty input box
     property string chatId: ""
     property string chatTitle: ""
     property var chats: []           // [{id, title, updated}], newest first
@@ -152,7 +153,7 @@ Singleton {
         const t = text.trim();
         if (busy || (!t && !files.length && !selection)) return false;
         send(Object.assign({ type: "ask", text: t, files: files, selection: selection }, brain(), { length: Config.settings.aiLength, about: Config.settings.aiAbout, full: Config.settings.aiFullAccess, memory: Config.settings.aiMemory }));
-        files = []; selection = ""; busy = true; step = "Thinking"; note = "";
+        files = []; selection = ""; busy = true; step = "Thinking"; note = ""; suggestion = "";
         view = "chat";
         return true;
     }
@@ -247,9 +248,11 @@ Singleton {
             questions.clear();
             peeks = [];
             fresh = true;
+            suggestion = e.next ?? "";
             for (const m of e.messages) messages.append({ role: m.role, body: m.text, time: m.t ?? 0, ref: m.ref ?? "", files: JSON.stringify(m.files ?? []) });
         } else if (e.ev === "sync") {
             busy = e.busy; step = e.step; recording = e.recording;
+            if (e.busy) suggestion = "";
             fresh = !(e.busy && e.partial);
             if (!fresh) messages.append({ role: "assistant", body: e.partial, time: 0, ref: "", files: "" });
         } else if (e.ev === "chats") chats = e.list;
@@ -286,7 +289,7 @@ Singleton {
         else if (e.ev === "reviewing") reviewing = e.on;
         else if (e.ev === "suggestions") { suggestions = e.list; reviewNote = e.problem; }
         else if (e.ev === "done") {
-            busy = false; fresh = true; step = ""; questions.clear();
+            busy = false; fresh = true; suggestion = e.next ?? ""; step = ""; questions.clear();
             // The previews stay with the answer they belong to.
             const end = messages.count - 1;
             if (peeks.length && end >= 0 && messages.get(end).role === "assistant") messages.setProperty(end, "files", JSON.stringify(peeks));

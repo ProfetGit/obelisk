@@ -100,12 +100,21 @@ Never save passwords, keys, bank or ID numbers, health details or other people's
 The panel shows the user what was saved; do not write the marker anywhere else or talk about its form.""" % {"n": self.nonce})
 
 
+def suggesting(nonce):
+    """Asks for one likely next message, shown greyed out in the empty input box."""
+    return ("""
+End every final answer with one suggested next message from the user to you, on its own last line, after any memo lines:
+[[next %s the message]]
+Write it as the user would type it to you: in their language and first person, one short line (under 70 characters), no line breaks or square brackets. If you asked something, make it the most likely answer; otherwise the most useful next step. Never put in facts, choices or personal details you would have to make up, and never suggest buying, paying, sending or deleting something the user has not brought up. Leave the line out when nothing sensible follows, such as after a goodbye.
+The panel shows it in the input box, not in the answer; do not write the marker anywhere else or talk about it.""" % nonce)
+
+
 class Filter:
-    """Takes memo markers out of an answer while it streams in."""
-    START = "[[memo "
+    """Takes memo and next-message markers out of an answer while it streams in."""
+    STARTS = ("[[memo ", "[[next ")
 
     def __init__(self, nonce):
-        self.pattern = re.compile(r"\[\[memo %s (add|forget) ([^\n]*?)\]\]" % re.escape(nonce))
+        self.pattern = re.compile(r"\[\[(?:memo %(n)s (add|forget)|(next) %(n)s) ([^\n]*?)\]\]" % {"n": re.escape(nonce)})
         self.held = ""
         self.found = []
 
@@ -117,11 +126,11 @@ class Filter:
             if i < 0:
                 return out + text
             out, text = out + text[:i], text[i:]
-            if len(text) < len(self.START):
-                if self.START.startswith(text):
+            if len(text) < len(self.STARTS[0]):
+                if any(s.startswith(text) for s in self.STARTS):
                     self.held = text
                     return out
-            elif text.startswith(self.START):
+            elif text.startswith(self.STARTS):
                 end = text.find("]]")
                 if end < 0:
                     if len(text) < 600 and "\n" not in text:
@@ -130,7 +139,7 @@ class Filter:
                 else:
                     m = self.pattern.match(text[:end + 2])
                     if m:
-                        self.found.append((m.group(1), m.group(2).strip()))
+                        self.found.append((m.group(1) or m.group(2), m.group(3).strip()))
                         text = text[end + 2:]
                         continue
             out, text = out + text[0], text[1:]
@@ -138,7 +147,7 @@ class Filter:
 
     def rest(self):
         held, self.held = self.held, ""
-        return "" if held.startswith(self.START) else held
+        return "" if held.startswith(self.STARTS) else held
 
 
 REVIEW = """Below are messages one person typed to their desktop assistant, and the notes already kept about them.

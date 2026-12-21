@@ -36,7 +36,7 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.dont_write_bytecode = True
-from obelisk_ai_memory import Filter, Memory, REVIEW, parse_suggestions
+from obelisk_ai_memory import Filter, Memory, REVIEW, parse_suggestions, suggesting
 from obelisk_ai_journal import Journal
 from obelisk_ai_shop import Shop, products
 import obelisk_ai_ext as ext
@@ -294,6 +294,7 @@ class Chat:
         self.updated = data.get("updated") or time.time()
         self.messages = data.get("messages") or []
         self.forget = data.get("forget") is True      # never learn from this one
+        self.next = str(data.get("next") or "")       # suggested next message, for the empty input box
         self.private = data.get("private") is True    # had private turns: never sent to Claude for review
 
     @property
@@ -304,7 +305,7 @@ class Chat:
         if not self.messages:
             return
         data = dict(id=self.id, title=self.title, session=self.session, updated=self.updated, messages=self.messages[-400:],
-                    forget=self.forget, private=self.private)
+                    forget=self.forget, private=self.private, next=self.next)
         tmp = self.path + ".tmp"
         with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             json.dump(data, f)
@@ -420,7 +421,7 @@ class Assistant:
                         self.clients.remove(c)
 
     def show_chat(self, to=None):
-        self.emit("history", to, id=self.chat.id, title=self.chat.title, messages=self.chat.messages, forget=self.chat.forget)
+        self.emit("history", to, id=self.chat.id, title=self.chat.title, messages=self.chat.messages, forget=self.chat.forget, next=self.chat.next)
         self.shop_lookup(self.chat, self.chat.messages, to)
         self.rich_lookup(self.chat, self.chat.messages, to)
 
@@ -624,10 +625,13 @@ class Assistant:
         if rest:
             self.answer += rest
             self.emit("delta", text=rest)
+        nexts = [v for a, v in self.filter.found if a == "next"]
+        if nexts:
+            self.chat.next = " ".join(nexts[-1].split())[:200]
         if self.answer.strip():
             self.chat.add("assistant", self.answer.strip(), files=list(self.peeks) or None)
         self.answer, self.peeks = "", []
-        found, self.filter.found = self.filter.found, []
+        found, self.filter.found = [f for f in self.filter.found if f[0] != "next"], []
         # Only Claude chats that are allowed to teach it anything.
         if not (self.learn and not self.chat.forget and self.mode != "private"):
             return
@@ -665,7 +669,7 @@ class Assistant:
             if error:
                 self.emit("error", text=error)
             self.pending.clear()
-            self.emit("done", title=self.chat.title)
+            self.emit("done", title=self.chat.title, next=self.chat.next)
         self.list_chats()
 
     # ---- asking ----------------------------------------------------------
@@ -707,6 +711,7 @@ class Assistant:
                         kept.append(dest)
                     except OSError:
                         pass
+            self.chat.next = ""
             self.chat.add("user", shown.strip(), files=kept)
             self.use(self.chat)
             self.busy, self.answer, self.step = True, "", "Thinking"
@@ -735,6 +740,7 @@ class Assistant:
         with self.lock:
             if self.busy or not self.chat.messages:
                 return
+            self.chat.next = ""
             while self.chat.messages and self.chat.messages[-1]["role"] != "user":
                 self.chat.messages.pop()
             if not self.chat.messages:
@@ -792,7 +798,7 @@ class Assistant:
 
     def system_text(self, claude):
         """The standing instructions: the panel's rules, answer length, what the user wrote about themselves, memory."""
-        extra = PROMPT + skills.prompt()
+        extra = PROMPT + skills.prompt() + suggesting(self.memory.nonce)
         if LENGTHS.get(self.length):
             extra += "\n" + LENGTHS[self.length]
         if self.full:
@@ -859,7 +865,7 @@ Never put passwords, card or ID numbers in a task. What OpenSky reports from a p
             if self.busy:
                 return
             self.busy, self.answer, self.step = True, "", "Thinking"
-            self.turn, self.peeks = [], []
+            self.turn, self.peeks, self.chat.next = [], [], ""
             self.emit("sync", busy=True, partial="", step=self.step, recording=self.recorder is not None)
 
     def kill_claude(self):
