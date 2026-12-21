@@ -1,0 +1,7 @@
+{
+  "name": "org.obelisk.idm",
+  "description": "Obelisk IDM native messaging host",
+  "path": "@DIR@/native_host.py",
+  "type": "stdio",
+  "allowed_extensions": ["idm@obelisk"]
+}

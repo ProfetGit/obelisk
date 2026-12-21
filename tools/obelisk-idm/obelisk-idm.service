@@ -1,0 +1,9 @@
+[Unit]
+Description=Obelisk IDM download daemon
+
+[Service]
+ExecStart=/usr/bin/python3 @DIR@/daemon.py
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
