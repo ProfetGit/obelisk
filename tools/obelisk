@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# obelisk install | on | off | status | reload | log | restore-plasma-dock
+# obelisk install | install-root-helper | on | off | status | reload | log | restore-plasma-dock
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 
@@ -26,6 +26,14 @@ desktop_grants() {
             "Exec=$exe" "X-KDE-Wayland-Interfaces=$want" > "$f"
     done
     if command -v kbuildsycoca6 >/dev/null; then kbuildsycoca6 >/dev/null 2>&1 || true; fi
+}
+
+# Optional: a root-owned copy of the updater's root half. obelisk-updates uses it
+# instead of the one in this checkout, which any program of yours could change.
+# Only coreutils' install runs as root here. Run again after the helper changes.
+install_root_helper() {
+    sudo install -D -o root -g root -m 0755 "$ROOT/tools/obelisk-update-root" /usr/local/lib/obelisk/obelisk-update-root
+    echo "installed /usr/local/lib/obelisk/obelisk-update-root"
 }
 
 install() {
@@ -107,11 +115,12 @@ status() {
 
 case "${1:-status}" in
     install) install ;;
+    install-root-helper) install_root_helper ;;
     on) on ;;
     off) off ;;
     status) status ;;
     reload) systemctl --user restart obelisk.service ;;
     log) qs log -c obelisk "${@:2}" ;;
     restore-plasma-dock) restore_plasma_dock ;;
-    *) echo "usage: obelisk install|on|off|status|reload|log|restore-plasma-dock" >&2; exit 2 ;;
+    *) echo "usage: obelisk install|install-root-helper|on|off|status|reload|log|restore-plasma-dock" >&2; exit 2 ;;
 esac

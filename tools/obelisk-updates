@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -32,7 +33,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-ROOT_HELPER = os.path.join(HERE, "obelisk-update-root")
+REPO_HELPER = os.path.join(HERE, "obelisk-update-root")
+# Root-owned copy made by `obelisk install-root-helper`; optional.
+SYSTEM_HELPER = "/usr/local/lib/obelisk/obelisk-update-root"
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "obelisk", "updates")
 LOGS = os.path.join(STATE, "logs")
 CHECK = os.path.join(STATE, "check.json")
@@ -52,6 +55,36 @@ KERNEL_RE = re.compile(r"^linux(-[a-z0-9]+)*$")
 RESTART_DESKTOP = {"kwin", "plasma-workspace", "qt6-base", "qt6-declarative", "kdecoration", "kwayland", "xdg-desktop-portal-kde", "quickshell"}
 RESTART_CORE = {"glibc", "systemd", "systemd-libs", "dbus", "dbus-broker", "mesa", "wayland", "pipewire", "wireplumber", "openssl"}
 MANUAL_RE = re.compile(r"manual intervention|intervention (is )?required|requires? (a )?manual|manual (step|action)|action required", re.I)
+
+
+def only_root_can_change(path):
+    """True when path and every folder above it belong to root and nobody else can write there."""
+    p = path
+    while True:
+        try:
+            st = os.lstat(p)
+        except OSError:
+            return False
+        kind = stat.S_ISREG if p == path else stat.S_ISDIR
+        if not kind(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
+            return False
+        if p == "/":
+            return True
+        p = os.path.dirname(p)
+
+
+def root_helper():
+    """The installed helper when only root can change it, else the one in this checkout."""
+    if not only_root_can_change(SYSTEM_HELPER):
+        return REPO_HELPER
+    try:
+        with open(SYSTEM_HELPER, "rb") as a, open(REPO_HELPER, "rb") as b:
+            if a.read() != b.read():
+                print("The installed root helper differs from this checkout; still using the installed one. "
+                      "Refresh it with: obelisk install-root-helper", file=sys.stderr)
+    except OSError:
+        pass
+    return SYSTEM_HELPER
 
 
 def mkdirs():
@@ -646,7 +679,7 @@ def cmd_run(args):
         if demo:
             cmd = [sys.executable, "-I", os.path.join(HERE, "obelisk-updates"), "_demo-root", CHECK]
         else:
-            cmd = ["pkexec", ROOT_HELPER, "run", "--keep", "2"] + (["--snapshot"] if snapshot else []) + (["--flatpak"] if has_flat else [])
+            cmd = ["pkexec", root_helper(), "run", "--keep", "2"] + (["--snapshot"] if snapshot else []) + (["--flatpak"] if has_flat else [])
         code = run_proc(cmd, prog, on_root, cancel_ok=lambda: prog.d["canCancel"], stdin=True)
         if code in (126, 127) and S["step"] == "auth":
             return fail("cancelled", classify(lines, "auth", False))
@@ -821,7 +854,7 @@ def main():
             save(CHECK, c)
         return 0
     if cmd == "clean-cache":
-        code = subprocess.run(["pkexec", ROOT_HELPER, "clean-cache"]).returncode
+        code = subprocess.run(["pkexec", root_helper(), "clean-cache"]).returncode
         return code
     if cmd == "history":
         print(json.dumps(load(HISTORY, []), indent=1))

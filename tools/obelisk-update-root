@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
 """Root half of the Obelisk updater. Run only through pkexec by tools/obelisk-updates.
 
-Takes no free-form arguments: every command it runs is fixed here.
+Takes no free-form arguments: every command it runs is fixed here. It imports
+nothing from its own folder, so `obelisk install-root-helper` can keep a
+root-owned copy in /usr/local/lib/obelisk/, which obelisk-updates then prefers.
 
   run [--snapshot] [--keep N] [--flatpak]
       1. read-only btrfs snapshot of / (optional), old ones pruned to N
