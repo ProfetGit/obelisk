@@ -21,7 +21,8 @@ Popout {
     property var pending: null
     function step(n) {
         slide = n;
-        pending = new Date(year, month + n, 1);
+        const from = swap.running && pending ? pending : new Date(year, month, 1);
+        pending = new Date(from.getFullYear(), from.getMonth() + n, 1);
         swap.restart();
     }
     function goToday() {
@@ -85,8 +86,8 @@ Popout {
                 tooltip: "Back to today"
                 onClicked: root.goToday()
             }
-            IconButton { icon: "chevronLeft"; iconSize: 16; onClicked: root.step(-1) }
-            IconButton { icon: "chevronRight"; iconSize: 16; onClicked: root.step(1) }
+            IconButton { icon: "chevronLeft"; iconSize: 16; tooltip: "Previous month"; onClicked: root.step(-1) }
+            IconButton { icon: "chevronRight"; iconSize: 16; tooltip: "Next month"; onClicked: root.step(1) }
         }
     }
 
@@ -97,6 +98,18 @@ Popout {
         height: 26 + 6 * 36
         clip: true
         readonly property real cell: (width - 30) / 7
+
+        // Scrolling over the days turns the month.
+        WheelHandler {
+            property real turned: 0
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: w => {
+                turned += w.angleDelta.y;
+                if (Math.abs(turned) < 120) return;
+                root.step(turned > 0 ? -1 : 1);
+                turned = 0;
+            }
+        }
 
         Row {
             x: 30
@@ -154,8 +167,8 @@ Popout {
                         width: 32
                         height: 32
                         radius: 16
-                        color: parent.isToday ? Theme.color.accent : dayMouse.containsMouse ? Theme.color.surface3 : Qt.alpha(Theme.color.surface3, 0)
-                        Behavior on color { HoverColor { entering: dayMouse.containsMouse } }
+                        visible: parent.isToday
+                        color: Theme.color.accent
                     }
                     StyledText {
                         anchors.centerIn: parent
@@ -166,7 +179,6 @@ Popout {
                              : !parent.inMonth ? Theme.color.textFaint
                              : (index % 7) >= 5 ? Theme.color.textDim : Theme.color.text
                     }
-                    MouseArea { id: dayMouse; anchors.fill: parent; hoverEnabled: true }
                 }
             }
 

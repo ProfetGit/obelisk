@@ -14,3 +14,6 @@
 
 ## Dock window previews (2026-12-02)
 `dock/DockPreview.qml`: hover an icon with windows (330 ms, then follows instantly) → live thumbnails of all that app's windows (also ones the dock keeps as separate icons, e.g. Brave), max 12 in two rows; click = switch, middle-click / ✕ = close, "Minimized" tag. Uses `org.kde.taskmanager` ScreencastingRequest + `org.kde.pipewire`; KWin versions that restrict it allow it through `~/.local/share/applications/{org.,}quickshell.desktop` (X-KDE-Wayland-Interfaces); `obelisk install` creates these since 2026-12-21. KWin 6.8.4 offers the interface to every program, also without the files (checked in a hidden KWin). Streams only exist while the card is up. Verified in hidden KWin via a temporary IPC; real-mouse hover/clicks untested.
+
+## UX polish pass (2026-12-28)
+- Window previews always match the icon under the pointer. Apps that are not running have "Open" in their menu. Icons no longer stay half faded after quick changes.

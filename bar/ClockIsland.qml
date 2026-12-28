@@ -56,7 +56,7 @@ Island {
         visible: root.alerts && Sys.dnd
         icon: "bellOff"
         color: Theme.color.textDim
-        tooltip: Sys.dndUntil ? "Do not disturb until " + Qt.formatTime(new Date(Sys.dndUntil), "HH:mm") : "Do not disturb is on"
+        tooltip: Sys.dndUntil ? "Do not disturb until " + Sys.clockTime(new Date(Sys.dndUntil)) : "Do not disturb is on"
     }
     Status {
         visible: root.alerts && Sys.keepAwake
@@ -79,6 +79,7 @@ Island {
         iconSize: 16
         icon: Audio.muted || Audio.volume === 0 ? "volMute" : Audio.volume < 0.4 ? "volLow" : "volHigh"
         color: Audio.muted ? Theme.color.textFaint : Theme.color.textDim
+        buttons: Qt.LeftButton | Qt.MiddleButton
         tooltip: Audio.muted ? "Sound muted" : "Volume " + Math.round(Audio.volume * 100) + "%  ·  " + Audio.label(Audio.sink)
         onClicked: m => { if (m.button === Qt.MiddleButton) Audio.toggleMute(); else Ui.toggleAt("control", root); }
         onWheeled: dir => Audio.step(dir, false)

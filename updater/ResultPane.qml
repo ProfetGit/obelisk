@@ -47,7 +47,7 @@ Column {
             spacing: 2
             StyledText {
                 width: parent.width
-                text: root.ok ? ((root.r.reboot ?? []).length ? "Updated — restart to finish" : "All updated") : (root.r.title ?? "The update stopped")
+                text: root.ok ? ((root.r.reboot ?? []).length ? "Updated, restart to finish" : "All updated") : (root.r.title ?? "The update stopped")
                 font.pixelSize: Theme.font.lg
                 font.weight: Font.DemiBold
                 wrapMode: Text.Wrap

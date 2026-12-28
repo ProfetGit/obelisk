@@ -9,7 +9,7 @@ ColumnLayout {
 
     Group {
         title: "Dock"
-        note: "The dock shows when the desktop is empty or the mouse touches the bottom edge of the main screen."
+        note: "The dock shows when the mouse touches the bottom edge of the main screen."
         SettingRow {
             id: hideRow
             title: "Hide after the mouse leaves"

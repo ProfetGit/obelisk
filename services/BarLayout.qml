@@ -16,7 +16,7 @@ Singleton {
         { id: "music", name: "Music", desc: "Song, cover and controls", icon: "music", home: "center" },
         { id: "stats", name: "Computer stats", desc: "Processor, graphics card and memory", icon: "cpu", home: "right" },
         { id: "tray", name: "Background apps", desc: "Small icons of apps running in the background", icon: "more", home: "right" },
-        { id: "downloads", name: "Downloads", desc: "Live download progress, hover for history", icon: "update", home: "right" },
+        { id: "downloads", name: "Downloads", desc: "Live download progress, hover for history", icon: "download", home: "right" },
         { id: "clock", name: "Clock and volume", desc: "Time, date, volume and the control center button", icon: "calendar", home: "right" }
     ]
     function type(id) { return types.find(t => t.id === id) ?? null; }

@@ -33,10 +33,12 @@ Singleton {
         Config.settings.dndUntil = until;
         Config.settings.dnd = on;
     }
+    // A clock time the way the bar shows it (24-hour or AM/PM).
+    function clockTime(date) { return Qt.formatTime(date, Config.settings.clock24h ? "HH:mm" : "h:mm AP"); }
     function dndLabel() {
         if (!dnd) return "Off";
         if (!dndUntil) return "On";
-        return "Until " + Qt.formatTime(new Date(dndUntil), "HH:mm");
+        return "Until " + clockTime(new Date(dndUntil));
     }
     // Ends a timed Do not disturb.
     Timer {
@@ -51,8 +53,8 @@ Singleton {
     property string headsetDir: ""
     property string headsetName: ""
     property int headsetBattery: -1
-    FileView { id: hsCap; path: root.headsetDir ? root.headsetDir + "/capacity" : ""; blockLoading: true }
-    FileView { id: hsName; path: root.headsetDir ? root.headsetDir + "/model_name" : ""; blockLoading: true }
+    FileView { id: hsCap; path: root.headsetDir ? root.headsetDir + "/capacity" : ""; blockLoading: true; printErrors: false }
+    FileView { id: hsName; path: root.headsetDir ? root.headsetDir + "/model_name" : ""; blockLoading: true; printErrors: false }
     Process {
         command: ["sh", "-c", "for d in /sys/class/power_supply/*; do [ \"$(cat $d/scope 2>/dev/null)\" = Device ] && [ -f $d/capacity ] && echo $d && break; done"]
         running: true

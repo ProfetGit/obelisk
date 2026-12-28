@@ -19,16 +19,26 @@ Singleton {
     property bool lastMaximized: false
     property bool lastKeepAbove: false
 
+    // A card had the keyboard and a window has it now: you clicked a window on another
+    // screen, where the card can't see the click. Close it, as a click beside it does.
+    property bool cardHasKeyboard: false
+    Timer {
+        id: leftCard
+        interval: 120
+        onTriggered: if (root.cardHasKeyboard && windowsModel.activeTask.valid && Ui.popoutOpen) Ui.close()
+    }
+
     function refreshActive() {
         const idx = windowsModel.activeTask;
         if (!idx || !idx.valid) {
             // Our own popouts take focus but aren't windows: keep showing the app underneath.
-            if (Ui.open !== "") return;
+            if (Ui.open !== "") { cardHasKeyboard = Ui.popoutOpen; return; }
             activeAppId = ""; activeAppName = ""; activeTitle = ""; activeIcon = null; activeFullscreen = false;
             return;
         }
+        if (cardHasKeyboard) leftCard.restart();
         activeAppId = windowsModel.data(idx, TM.AbstractTasksModel.AppId) || "";
-        lastActive = idx;
+        lastActive = windowsModel.makePersistentModelIndex(idx.row);   // still the same window when others open or close
         lastMaximized = !!windowsModel.data(idx, TM.AbstractTasksModel.IsMaximized);
         lastKeepAbove = !!windowsModel.data(idx, TM.AbstractTasksModel.IsKeepAbove);
         activeAppName = windowsModel.data(idx, TM.AbstractTasksModel.AppName) || "";
@@ -55,6 +65,15 @@ Singleton {
         onCountChanged: root.refreshActive()
     }
 
+    // When a panel lets go of the keyboard, KWin only looks for the next window on the same
+    // screen, and does nothing while the panel stays on screen. So hand it back ourselves.
+    Timer { id: giveBack; interval: 40; onTriggered: { root.giveBackKeyboard(); settled.restart(); } }
+    Timer { id: settled; interval: 300; onTriggered: root.refreshActive() }
+    function giveBackKeyboard() {
+        if (windowsModel.activeTask.valid || !lastActive?.valid) return;
+        if (!windowsModel.data(lastActive, TM.AbstractTasksModel.IsMinimized)) windowsModel.requestActivate(lastActive);
+    }
+
     function windowAction(what) {
         const idx = lastActive;
         if (!idx || !idx.valid) return;
@@ -73,7 +92,12 @@ Singleton {
 
     Connections {
         target: Ui
-        function onOpenChanged() { if (Ui.open === "") root.refreshActive(); }
+        function onOpenChanged() {
+            root.cardHasKeyboard = false;
+            if (Ui.open !== "") giveBack.stop();
+            else if (root.activeAppId && !windowsModel.activeTask.valid) giveBack.restart();
+            else root.refreshActive();
+        }
     }
 
     Component.onCompleted: refreshActive()

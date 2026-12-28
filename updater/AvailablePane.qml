@@ -159,7 +159,7 @@ Column {
             id: note
             required property var modelData
             icon: "warning"
-            title: modelData.name + " changed hands — held back"
+            title: modelData.name + " changed hands, so it waits"
             text: modelData.maintainer
                   ? "Its AUR page has a new owner (" + modelData.maintainer + ", was " + (modelData.before || "nobody") + "). Hijacked AUR packages are how malware spreads, so it isn't updated until you say so."
                   : "Nobody looks after it on the AUR any more, so it isn't updated automatically."

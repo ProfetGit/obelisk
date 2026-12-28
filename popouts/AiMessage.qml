@@ -331,7 +331,7 @@ Item {
                                 height: 22
                                 icon: "play"
                                 label: "Run"
-                                Tooltip { text: "Run in a terminal window"; show: parent.hovered }
+                                Tooltip { text: "Run in a terminal window"; show: parent.hovered; pressed: parent.pressed }
                                 onClicked: root.run(block.b)
                             }
                             IconButton {
@@ -340,11 +340,12 @@ Item {
                                 anchors.top: parent.top
                                 anchors.margins: 4
                                 size: 24
-                                icon: "copy"
+                                icon: codeCopied.running ? "check" : "copy"
                                 iconSize: 12
                                 color: Theme.color.textDim
                                 tooltip: "Copy"
-                                onClicked: Quickshell.execDetached(["wl-copy", "--", block.b.text])
+                                onClicked: { Quickshell.execDetached(["wl-copy", "--", block.b.text]); codeCopied.restart(); }
+                                Timer { id: codeCopied; interval: 1500 }
                             }
                             TextEdit {
                                 id: code

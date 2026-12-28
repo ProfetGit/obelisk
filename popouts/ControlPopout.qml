@@ -60,6 +60,7 @@ Popout {
         property bool on: false
         property bool compact: false
         property string settingsPage: ""
+        property string hint: ""
         signal clicked()
         signal rightClicked(point at)
 
@@ -115,7 +116,7 @@ Popout {
             StyledText { width: parent.width; text: tile.title; font.weight: Font.DemiBold; elide: Text.ElideRight }
             StyledText { width: parent.width; text: tile.sub; visible: text !== ""; font.pixelSize: Theme.font.xs; color: Theme.color.textDim; elide: Text.ElideRight }
         }
-        Tooltip { text: tile.compact ? tile.sub : ""; show: tileMouse.containsMouse && !tileMouse.pressed }
+        Tooltip { text: tile.compact ? tile.sub : tile.hint; show: tileMouse.containsMouse; pressed: tileMouse.pressed }
         MouseArea {
             id: tileMouse
             anchors.fill: parent
@@ -293,6 +294,7 @@ Popout {
                 title: "Do not disturb"
                 sub: Sys.dndLabel()
                 on: Sys.dnd
+                hint: "Right-click to pick for how long"
                 onClicked: Sys.toggleDnd()
                 onRightClicked: at => root.dndRightClick(dndWide, at)
             }
@@ -599,8 +601,8 @@ Popout {
             Column {
                 anchors.centerIn: parent
                 spacing: 8
-                Icon { anchors.horizontalCenter: parent.horizontalCenter; name: Sys.dnd ? "bellOff" : "check"; size: 20; color: Theme.color.textFaint }
-                StyledText { text: Sys.dnd ? "Do not disturb is on" : "You're all caught up"; color: Theme.color.textFaint; font.pixelSize: Theme.font.sm }
+                Icon { anchors.horizontalCenter: parent.horizontalCenter; name: Sys.dnd ? "bellOff" : "check"; size: 20; color: Theme.color.textDim }
+                StyledText { text: Sys.dnd ? "Do not disturb is on" : "You're all caught up"; color: Theme.color.textDim; font.pixelSize: Theme.font.sm }
             }
         }
 
@@ -617,6 +619,7 @@ Popout {
                 contentHeight: notifColumn.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                SmoothWheel { view: notifList }
                 Column {
                     id: notifColumn
                     width: parent.width
@@ -694,7 +697,7 @@ Popout {
                             onClicked: Notifs.toggleList(modelData.key, modelData.value, false)
                         }
                         Tooltip {
-                            text: modelData.key === "mutedApps" ? "Pop-ups hidden — click to show again" : "Sound off — click to turn back on"
+                            text: modelData.key === "mutedApps" ? "Pop-ups are hidden. Click to show them again" : "Sound is off. Click to turn it back on"
                             show: chipMouse.containsMouse
                         }
                     }
@@ -709,8 +712,8 @@ Popout {
             height: 30
             Row {
                 spacing: 4
-                IconButton { size: 30; icon: "sliders"; iconSize: 16; tooltip: "Obelisk settings (Meta+,)"; color: Theme.color.textDim; onClicked: Ui.show("settings") }
-                IconButton { size: 30; icon: "gear"; iconSize: 16; tooltip: "System Settings"; color: Theme.color.textDim; onClicked: { Ui.close(); Quickshell.execDetached(["systemsettings"]); } }
+                IconButton { size: 30; icon: "gear"; iconSize: 16; tooltip: "Obelisk settings (Meta+,)"; color: Theme.color.textDim; onClicked: Ui.show("settings") }
+                IconButton { size: 30; icon: "monitor"; iconSize: 16; tooltip: "System Settings"; color: Theme.color.textDim; onClicked: { Ui.close(); Quickshell.execDetached(["systemsettings"]); } }
             }
             Rectangle {
                 visible: root.quiet.length > 0

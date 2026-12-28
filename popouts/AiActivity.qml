@@ -120,7 +120,7 @@ Item {
                         elide: Text.ElideRight
                         font.pixelSize: Theme.font.xs
                         color: Theme.color.textDim
-                        text: Qt.formatTime(new Date(entry.modelData.t * 1000), "HH:mm") + "  ·  " + (root.how[entry.modelData.how] ?? entry.modelData.how)
+                        text: Sys.clockTime(new Date(entry.modelData.t * 1000)) + "  ·  " + (root.how[entry.modelData.how] ?? entry.modelData.how)
                               + (entry.modelData.status === "failed" ? "  ·  failed" : entry.modelData.status === "stopped" ? "  ·  stopped" : "")
                               + (entry.modelData.undone ? "  ·  undone" : "")
                     }

@@ -85,6 +85,11 @@ ShellRoot {
 
     Variants {
         model: Quickshell.screens
+        AiReserve {}
+    }
+
+    Variants {
+        model: Quickshell.screens
         ModelWindow {}
     }
 

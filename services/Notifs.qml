@@ -85,6 +85,15 @@ Singleton {
 
     function dismissAll() { for (const n of server.trackedNotifications.values.slice()) n.dismiss(); }
 
+    // Picture for the app that sent it, "" when there is none (cards then show its first letter).
+    function iconFor(n) {
+        const i = n?.appIcon || n?.desktopEntry || "";
+        if (i.startsWith("/")) return "file://" + i;
+        if (i.startsWith("file:") || i.startsWith("image:")) return i;
+        const name = String(n?.appName ?? "").toLowerCase();
+        return (i && Quickshell.iconPath(i, true)) || (name && Quickshell.iconPath(name, true)) || "";
+    }
+
     // Default action if the app offers one, otherwise just let it go.
     function activate(n) {
         const a = (n.actions || []).find(x => x.identifier === "default");

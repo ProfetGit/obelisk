@@ -18,22 +18,26 @@ PanelWindow {
     screen: modelData
     anchors { top: true; bottom: true; right: true }
     implicitWidth: 760
-    exclusionMode: pinned && want ? ExclusionMode.Normal : ExclusionMode.Ignore
-    exclusiveZone: Math.round(sheet.width + 20)
+    // Pinned, AiReserve keeps the other windows out of its strip.
+    exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     visible: want || sheet.opacity > 0.01
     WlrLayershell.namespace: "obelisk-ai"
-    WlrLayershell.layer: WlrLayer.Overlay
+    // Pinned and not in use it sits on the bar's layer, so the bar's cards open over it.
+    WlrLayershell.layer: pinned && !focused ? WlrLayer.Top : WlrLayer.Overlay
     // Grabs the keyboard as it opens, then lets other windows have it when clicked.
     property bool grabbing: true
-    WlrLayershell.keyboardFocus: want ? (grabbing && focused ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand) : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: want && !letGo ? (grabbing && focused ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand) : WlrKeyboardFocus.None
     Timer { id: release; interval: 300; onTriggered: win.grabbing = false }
-    onWantChanged: {
-        if (!want) return;
+    onWantChanged: if (want) { grab(); Qt.callLater(list.toEnd); }
+    // Already on screen (pinned): KWin only hands over the keyboard when the request is new.
+    property bool letGo: false
+    Timer { id: askAgain; interval: 30; onTriggered: { win.letGo = false; win.grab(); } }
+    onFocusedChanged: if (focused && want && sheet.opacity === 1) { letGo = true; askAgain.restart(); }
+    function grab() {
         grabbing = true;
         release.restart();
         input.forceActiveFocus();
-        Qt.callLater(list.toEnd);
     }
 
     Item { id: nothing }
@@ -67,7 +71,11 @@ PanelWindow {
         function onHeard(text) { input.insert(input.cursorPosition, (input.text && !input.text.endsWith(" ") ? " " : "") + text); input.forceActiveFocus(); }
         function onPlainPaste() { input.paste(); }
         function onMenuRequest(kind) { win.modelMenu = false; win.openMenu(kind === "attach" ? "attach" : "model"); }
-        function onViewChanged() { if (Ai.view === "chat") input.forceActiveFocus(); win.modelMenu = false; }
+        function onViewChanged() {
+            win.modelMenu = false;
+            // The other pages have no text box of their own to catch Esc.
+            if (Ai.view === "chat") input.forceActiveFocus(); else if (Ai.view !== "history") sheet.forceActiveFocus();
+        }
     }
 
     Item {
@@ -127,8 +135,8 @@ PanelWindow {
                 IconButton { size: 30; icon: "bookmark"; iconSize: 15; color: Theme.color.textDim; active: Ai.view === "memory"; tooltip: "What it remembers about you"; onClicked: Ai.view = Ai.view === "memory" ? "chat" : "memory" }
                 IconButton { size: 30; icon: "list"; iconSize: 15; color: Theme.color.textDim; active: Ai.view === "activity"; tooltip: "What it has done, with undo"; onClicked: Ai.view = Ai.view === "activity" ? "chat" : "activity" }
                 IconButton { size: 30; icon: "gear"; iconSize: 15; color: Theme.color.textDim; active: Ai.view === "options"; tooltip: "Assistant settings"; onClicked: Ai.view = Ai.view === "options" ? "chat" : "options" }
-                IconButton { size: 30; icon: win.pinned ? "unpin" : "pin"; iconSize: 15; color: win.pinned ? Theme.color.accent : Theme.color.textDim; active: win.pinned; tooltip: win.pinned ? "Pinned: stays open whatever you do. Click to unpin" : "Pin: keep this open whatever you do"; onClicked: SettingsUi.set("aiPinned", !win.pinned) }
-                IconButton { size: 30; icon: "close"; iconSize: 15; color: Theme.color.textDim; tooltip: win.pinned ? "Unpin to close" : "Close (Esc). It keeps working"; onClicked: win.dismiss() }
+                IconButton { size: 30; icon: win.pinned ? "unpin" : "pin"; iconSize: 15; color: win.pinned ? Theme.color.accent : Theme.color.textDim; active: win.pinned; tooltip: win.pinned ? "Pinned: stays open whatever you do. Click to unpin" : "Pin: keep this open whatever you do"; onClicked: { if (win.pinned) Ui.show("ai"); SettingsUi.set("aiPinned", !win.pinned); } }
+                IconButton { size: 30; icon: "close"; iconSize: 15; color: Theme.color.textDim; tooltip: win.pinned ? "Unpin and close. It keeps working" : "Close (Esc). It keeps working"; onClicked: { if (win.pinned) SettingsUi.set("aiPinned", false); Ui.close(); } }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.color.border }
         }
@@ -234,7 +242,7 @@ PanelWindow {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: "Ask anything, drop files here, or let me open apps, change settings and find things. I ask before anything risky."
+                text: "Ask anything, drop files here, or let me open apps,\nchange settings and find things." + (Config.settings.aiFullAccess ? "" : "\nI ask before anything risky.")
                 color: Theme.color.textDim
             }
             Grid {
@@ -293,11 +301,12 @@ PanelWindow {
             height: 34
             radius: 17
             z: 5
-            color: Theme.color.surface3
+            color: newestMouse.containsMouse ? Theme.color.accentSoft : Theme.color.surface3
             border.width: 1
             border.color: Theme.color.border
+            Behavior on color { HoverColor { entering: newestMouse.containsMouse } }
             Icon { anchors.centerIn: parent; name: "chevronDown"; size: 17 }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { list.follow = true; list.toEnd(); } }
+            MouseArea { id: newestMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { list.follow = true; list.toEnd(); } }
         }
 
         AiHistory { visible: Ai.view === "history"; anchors.fill: list; anchors.topMargin: 8; anchors.bottomMargin: -foot.height }
@@ -601,13 +610,14 @@ PanelWindow {
                         font.family: Theme.font.family
                         font.pixelSize: Config.settings.aiTextSize
                         onCursorRectangleChanged: typing.contentY = Math.max(0, Math.min(Math.max(0, implicitHeight - typing.height), cursorRectangle.y + cursorRectangle.height - typing.height))
+                        function takeHint() { text = Ai.suggestion; cursorPosition = length; forceActiveFocus(); }
                         Keys.onPressed: e => {
                             if (slash.key(e)) { e.accepted = true; return; }
                             if (e.key === Qt.Key_Escape) { if (win.modelMenu) win.modelMenu = false; else win.dismiss(); e.accepted = true; }
                             else if (e.matches(StandardKey.Paste)) { Ai.paste(); e.accepted = true; }
                             else if (e.key === Qt.Key_N && (e.modifiers & Qt.ControlModifier)) { Ai.reset(); e.accepted = true; }
                             else if (e.key === Qt.Key_Up && !input.text) { const t = win.lastSent(); if (t) { input.text = t; input.cursorPosition = input.length; } e.accepted = true; }
-                            else if (e.key === Qt.Key_Right && !e.modifiers && hint.offer) { input.text = Ai.suggestion; input.cursorPosition = input.length; e.accepted = true; }
+                            else if (e.key === Qt.Key_Right && !e.modifiers && hint.offer) { takeHint(); e.accepted = true; }
                             else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) { win.submit(); e.accepted = true; }
                         }
                         // The assistant's guess at your next message; the right arrow takes it.
@@ -629,8 +639,10 @@ PanelWindow {
                                 visible: hint.offer
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 22; height: 17; radius: 5
-                                color: Theme.color.surface3
+                                color: arrowMouse.containsMouse ? Theme.color.accentSoft : Theme.color.surface3
                                 StyledText { anchors.centerIn: parent; text: "→"; font.pixelSize: 11; color: Theme.color.textDim }
+                                MouseArea { id: arrowMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: input.takeHint() }
+                                Tooltip { text: "Use this (→)"; show: arrowMouse.containsMouse }
                             }
                         }
                     }
@@ -643,12 +655,13 @@ PanelWindow {
                     height: 30
                     radius: 15
                     readonly property bool ready: Ai.busy || input.text.trim() !== "" || Ai.selection !== "" || Ai.files.length > 0
-                    color: ready ? Theme.color.accent : Theme.color.surface3
+                    color: !ready ? Theme.color.surface3 : sendMouse.containsMouse ? Qt.lighter(Theme.color.accent, 1.12) : Theme.color.accent
                     scale: sendMouse.pressed ? 0.92 : 1
                     Behavior on scale { Anim { duration: Theme.anim.fast } }
                     Behavior on color { CAnim {} }
                     Icon { anchors.centerIn: parent; name: Ai.busy ? "stopSquare" : "send"; size: 14; strokeWidth: 2.4; color: parent.ready ? Theme.color.accentText : Theme.color.textFaint }
-                    MouseArea { id: sendMouse; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Ai.busy ? Ai.stop() : win.submit() }
+                    MouseArea { id: sendMouse; anchors.fill: parent; hoverEnabled: true; enabled: parent.ready; cursorShape: parent.ready ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: Ai.busy ? Ai.stop() : win.submit() }
+                    Tooltip { text: Ai.busy ? "Stop" : "Send (Enter)"; show: sendMouse.containsMouse; pressed: sendMouse.pressed }
                 }
             }
 

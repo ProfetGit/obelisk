@@ -13,7 +13,7 @@ Column {
 
     function when(t) {
         const d = new Date(t * 1000);
-        return Qt.formatDateTime(d, "d MMM yyyy, HH:mm");
+        return Qt.formatDate(d, "d MMM yyyy") + ", " + Sys.clockTime(d);
     }
     function line(h) {
         if (h.result === "done") {

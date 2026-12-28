@@ -236,7 +236,12 @@ PanelWindow {
                     NumberAnimation { property: "y"; to: 10; duration: 380; easing.type: Easing.InCubic }
                 }
             }
-            displaced: Transition { NumberAnimation { properties: "x"; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.anim.enter } }
+            displaced: Transition {
+                ParallelAnimation {
+                    NumberAnimation { properties: "x"; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.anim.enter }
+                    NumberAnimation { properties: "opacity,scale"; to: 1; duration: 300; easing.type: Easing.OutCubic }
+                }
+            }
         }
 
         // ---- waiting / stuck: what's holding it up, with clear choices ----

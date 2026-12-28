@@ -119,7 +119,7 @@ case "${1:-status}" in
     on) on ;;
     off) off ;;
     status) status ;;
-    reload) systemctl --user restart obelisk.service ;;
+    reload) systemctl --user daemon-reload; systemctl --user restart obelisk.service ;;
     log) qs log -c obelisk "${@:2}" ;;
     restore-plasma-dock) restore_plasma_dock ;;
     *) echo "usage: obelisk install|install-root-helper|on|off|status|reload|log|restore-plasma-dock" >&2; exit 2 ;;

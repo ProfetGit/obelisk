@@ -43,3 +43,11 @@ qs anon memory is mostly the NVIDIA GL context; check again once more parts exis
 ## Pointer cursor + unprompted links (2026-12-02)
 - A `MouseArea { acceptedButtons: Qt.NoButton; onWheel }` laid over a list forces the arrow cursor on everything under it (reproduced offscreen). Use `Item { WheelHandler { acceptedDevices: Mouse | TouchPad; target: null } }` instead (done in AiPanel, MusicPopout, WallpaperPicker). Clickable areas in menus, dock, launcher and tray got `cursorShape: Qt.PointingHandCursor`.
 - Assistant prompt: always give links with the first answer; shopping always searches each item's own product page and shows cards.
+
+## UX polish pass (2026-12-28)
+- **Keyboard**: KWin gives a layer window the keyboard when its `keyboardFocus` leaves None, and only gives it back when the window unmaps, and then only to a window on the same screen. So `PopoutHost` unmaps when closed, cards opened by hover never ask for the keyboard (`peek()`), and `Tasks.giveBackKeyboard()` re-activates the last window after any panel closes. New surfaces that take typing must do the same.
+- `Tasks.lastActive` is a persistent index; a plain row number pointed "Close" / "Force quit" at another window when the list changed.
+- Cards open on the screen whose island was clicked (`Ui.anchorScreen`). Clicking a window on the other screen closes an open card (`Tasks.cardHasKeyboard`).
+- Apps opened from the shell live in `obelisk.service`'s cgroup. The unit now has `KillMode=process` and `tools/obelisk-sweep` as `ExecStopPost`, so a restart or crash of the shell keeps the user's apps and only clears the shell's own helpers; at logout it clears everything. Needs a `daemon-reload` once: the Restart button in Settings and `obelisk reload` do it first.
+- List animations: a `displaced` or `move` transition that interrupts `add` must also finish opacity / scale / x, or the item stays half faded.
+- Saving a file here reloads the live desktop. For anything bigger than a line, work in a copy and test in a hidden KWin. Two quick reloads in a row, or a new inline `component` in a loaded file, can leave IPC stuck ("Not ready to accept queries yet") until a restart.

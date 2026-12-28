@@ -19,12 +19,20 @@ PanelWindow {
     implicitWidth: 420
     implicitHeight: 900
     exclusionMode: ExclusionMode.Ignore
+    // Beside the assistant, never on top of its text box.
+    readonly property bool besideAi: Ui.open === "ai" || (Config.settings.aiPinned && !GameMode.sleeping && !Ai.aside)
+    property real shift: besideAi ? (Config.settings.aiWide ? 720 : 480) + 10 : 0
+    Behavior on shift { Anim { duration: Theme.anim.slow } }
+    margins.right: Math.round(shift)
     color: "transparent"
-    visible: primary
+    visible: primary && (shown.count > 0 || menu.shown || leaving.running)
+    Timer { id: leaving; interval: 600 }
     WlrLayershell.namespace: "obelisk-notifications"
     WlrLayershell.layer: WlrLayer.Overlay
-    // Only takes the keyboard when you click into a quick-reply field.
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    // Only takes the keyboard while you write in a quick-reply field.
+    property bool replying: false
+    onReplyingChanged: if (!replying) Tasks.giveBackKeyboard()
+    WlrLayershell.keyboardFocus: replying ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     // The control center lists them; don't stack pop-ups on top of it.
     readonly property bool hiddenByPanel: Ui.open === "control"
@@ -52,7 +60,7 @@ PanelWindow {
                 : { text: "No sound for " + Notifs.kindLabel(kind), icon: "volMute", action: "kind" }] : [])
          .concat([{ separator: true },
                   { text: "Dismiss", icon: "close", action: "dismiss" },
-                  { text: "Clear all from " + app, icon: "close", action: "clearapp" }]);
+                  { text: "Clear all from " + app, icon: "trash", action: "clearapp" }]);
         menuAt = win.contentItem.mapFromItem(null, at.x, at.y);
         menu.shown = true;
         menuClose.restart();   // closes on its own if the pointer never goes to it
@@ -68,10 +76,10 @@ PanelWindow {
         else if (e.action === "clearapp") Notifs.dismissGroup(n.appName || "Notification");
     }
     property bool menuHovered: false
-    Timer { id: menuClose; interval: win.menuHovered ? 900 : 3000; onTriggered: menu.shown = false }
+    Timer { id: menuClose; interval: win.menuHovered ? 900 : 5000; onTriggered: menu.shown = false }
     Item { id: nothing }
 
-    ListModel { id: shown }
+    ListModel { id: shown; onCountChanged: if (count === 0) leaving.restart() }
 
     // Where the stacked cards actually are (the list grows upward from the
     // bottom, so its contentItem rect is not where the cards are drawn).
@@ -130,6 +138,8 @@ PanelWindow {
                     if (done?.transient) done.expire();
                 }
                 onMenuRequested: at => { if (n) win.openMenu(n, at); }
+                onReplyingChanged: win.replying = replying
+                Component.onDestruction: if (replying) win.replying = false
             }
         }
 
@@ -145,8 +155,14 @@ PanelWindow {
                 NumberAnimation { property: "x"; to: 70; duration: Theme.anim.med; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.anim.exit }
             }
         }
+        // Also finishes the entrance: a card pushed up while it still slides in would
+        // otherwise stay half faded.
         displaced: Transition {
-            NumberAnimation { properties: "y"; duration: Theme.anim.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.anim.standard }
+            ParallelAnimation {
+                NumberAnimation { properties: "y"; duration: Theme.anim.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.anim.standard }
+                NumberAnimation { property: "opacity"; to: 1; duration: Theme.anim.med }
+                NumberAnimation { property: "x"; to: 0; duration: Theme.anim.med }
+            }
         }
     }
 

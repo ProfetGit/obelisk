@@ -122,8 +122,25 @@ PanelWindow {
         close();
     }
 
-    function moveGrid(d) {
-        sel = Math.max(0, Math.min(top.length + gridApps.length - 1, sel + d));
+    function moveGrid(d) { select(sel + d); }
+    // Up and Down keep the column, also from one section into the next.
+    function moveRow(dir) {
+        const sizes = [favs.length, freq.length, gridApps.length];
+        let s = 0, start = 0;
+        while (s < 2 && sel >= start + sizes[s]) { start += sizes[s]; s++; }
+        const i = sel - start, to = i + dir * cols;
+        if (to >= 0 && to < sizes[s]) { select(start + to); return; }
+        const lastRow = n => Math.floor((n - 1) / cols);
+        if (dir > 0 && Math.floor(i / cols) < lastRow(sizes[s])) { select(start + sizes[s] - 1); return; }
+        let n = s + dir;
+        while (n >= 0 && n <= 2 && sizes[n] === 0) n += dir;
+        if (n < 0 || n > 2) return;
+        const first = sizes.slice(0, n).reduce((a, b) => a + b, 0);
+        const row = dir > 0 ? 0 : lastRow(sizes[n]);
+        select(first + Math.min(sizes[n] - 1, row * cols + i % cols));
+    }
+    function select(i) {
+        sel = Math.max(0, Math.min(top.length + gridApps.length - 1, i));
         if (!grid) return;
         if (sel < top.length + cols) grid.positionViewAtBeginning();
         else grid.positionViewAtIndex(sel - top.length, GridView.Contain);
@@ -252,8 +269,19 @@ PanelWindow {
         const r = Search.results;
         let i = list.currentIndex + d;
         while (i >= 0 && i < r.length && r[i].kind === "header") i += d;
-        if (i >= 0 && i < r.length) list.currentIndex = i;
+        if (i >= 0 && i < r.length) pickResult(i);
         if (i <= firstResult()) list.positionViewAtBeginning();
+    }
+
+    // The result chosen with the arrows or the pointer, kept when slower results
+    // (files, sums) join the list; "" = the first one.
+    property string pickedKey: ""
+    property string pickedFor: ""
+    function resultKey(r) { return r ? r.key + (r.path ?? "") : ""; }
+    function pickResult(i) {
+        list.currentIndex = i;
+        pickedKey = resultKey(Search.results[i]);
+        pickedFor = Search.query;
     }
 
     function cellAt(i) {
@@ -268,7 +296,12 @@ PanelWindow {
 
     Connections {
         target: Search
-        function onResultsChanged() { list.currentIndex = win.firstResult(); win.armedKey = ""; }
+        function onResultsChanged() {
+            const kept = win.pickedKey && win.pickedFor === Search.query ? Search.results.findIndex(r => win.resultKey(r) === win.pickedKey) : -1;
+            if (kept < 0) win.pickedKey = "";
+            list.currentIndex = kept >= 0 ? kept : win.firstResult();
+            win.armedKey = "";
+        }
     }
 
     // Dim the desktop; click anywhere outside to close.
@@ -381,12 +414,18 @@ PanelWindow {
                     } else if (win.searching) {
                         if (e.key === Qt.Key_Down || e.key === Qt.Key_Tab) win.moveList(1);
                         else if (e.key === Qt.Key_Up || e.key === Qt.Key_Backtab) win.moveList(-1);
+                        else if (e.key === Qt.Key_PageDown) for (let k = 0; k < 5; k++) win.moveList(1);
+                        else if (e.key === Qt.Key_PageUp) for (let k = 0; k < 5; k++) win.moveList(-1);
                         else return;
                     } else {
                         if (e.key === Qt.Key_Right || e.key === Qt.Key_Tab) win.moveGrid(1);
                         else if (e.key === Qt.Key_Left || e.key === Qt.Key_Backtab) win.moveGrid(-1);
-                        else if (e.key === Qt.Key_Down) win.moveGrid(win.cols);
-                        else if (e.key === Qt.Key_Up) win.moveGrid(-win.cols);
+                        else if (e.key === Qt.Key_Down) win.moveRow(1);
+                        else if (e.key === Qt.Key_Up) win.moveRow(-1);
+                        else if (e.key === Qt.Key_PageDown) for (let k = 0; k < 4; k++) win.moveRow(1);
+                        else if (e.key === Qt.Key_PageUp) for (let k = 0; k < 4; k++) win.moveRow(-1);
+                        else if (e.key === Qt.Key_Home) win.select(0);
+                        else if (e.key === Qt.Key_End) win.select(win.top.length + win.gridApps.length - 1);
                         else return;
                     }
                     e.accepted = true;
@@ -606,8 +645,8 @@ PanelWindow {
                             index: slot.index
                             selected: list.currentIndex === slot.index
                             armed: win.armedKey !== "" && win.armedKey === slot.modelData.key
-                            onHovered: list.currentIndex = slot.index
-                            onClicked: alt => { list.currentIndex = slot.index; win.launchSelected(alt); }
+                            onHovered: if (list.currentIndex !== slot.index) win.pickResult(slot.index)
+                            onClicked: alt => { if (list.currentIndex !== slot.index) win.pickResult(slot.index); win.launchSelected(alt); }
                             onMenuRequested: at => win.openAppMenu(slot.modelData.entry, at)
                         }
                     }

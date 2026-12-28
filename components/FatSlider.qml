@@ -45,7 +45,7 @@ Item {
         }
         onPressed: m => set(m.x)
         onPositionChanged: m => { if (pressed) set(m.x); }
-        onWheel: w => root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
+        onWheel: w => { if (w.angleDelta.y !== 0) root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05)))); }
     }
 
     Item {
@@ -74,7 +74,7 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.iconClicked()
-            onWheel: w => root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
+            onWheel: w => { if (w.angleDelta.y !== 0) root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05)))); }
         }
     }
 }

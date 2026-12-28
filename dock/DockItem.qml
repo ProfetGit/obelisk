@@ -181,6 +181,6 @@ Item {
             else if (m.button === Qt.MiddleButton) root.newInstance();
             else root.activated();
         }
-        onWheel: w => root.wheelStep(w.angleDelta.y < 0 ? 1 : -1)
+        onWheel: w => { if (w.angleDelta.y !== 0) root.wheelStep(w.angleDelta.y < 0 ? 1 : -1); }
     }
 }

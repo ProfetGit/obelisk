@@ -22,7 +22,7 @@ Item {
         spacing: 10
         StyledText {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.atDefault ? "Everything here is as it came" : root.asking ? "Click again to reset — this can't be undone" : ""
+            text: root.atDefault ? "Everything here is as it came" : root.asking ? "Click again to reset. This can't be undone" : ""
             font.pixelSize: Theme.font.xs + 1
             color: root.asking ? Theme.color.text : Theme.color.textFaint
         }

@@ -17,7 +17,9 @@ PanelWindow {
     readonly property int barHeight: 42
 
     readonly property var pages: [stats, control, calendar, windowMenu, updates, music, downloads]
-    readonly property Item page: primary ? (pages.find(p => p.want) ?? null) : null
+    // The card shows on the screen whose island was clicked.
+    readonly property bool here: Ui.anchorScreen === "" ? primary : Ui.anchorScreen === modelData.name
+    readonly property Item page: here ? (pages.find(p => p.want) ?? null) : null
     readonly property bool open: page !== null
 
     // Size/place of the card; kept from the last page while it closes.
@@ -29,11 +31,12 @@ PanelWindow {
     readonly property bool morph: sheet.opacity > 0.5
 
     function anchorCentre() {
-        return Ui.anchorWidth === 0 ? width - 8 - cardW / 2 : Ui.anchorX + Ui.anchorWidth / 2;
+        return Ui.anchorWidth === 0 ? modelData.width - 8 - cardW / 2 : Ui.anchorX + Ui.anchorWidth / 2;
     }
     function place(w) {
-        const c = Ui.anchorWidth === 0 ? width - 8 - w / 2 : Ui.anchorX + Ui.anchorWidth / 2;
-        return Math.round(Math.max(8, Math.min(width - w - 8, c - w / 2)));
+        // The screen's width: the window has none yet the first time a card opens.
+        const c = Ui.anchorWidth === 0 ? modelData.width - 8 - w / 2 : Ui.anchorX + Ui.anchorWidth / 2;
+        return Math.round(Math.max(8, Math.min(modelData.width - w - 8, c - w / 2)));
     }
 
     onPageChanged: {
@@ -41,20 +44,20 @@ PanelWindow {
         cardW = page.cardWidth;
         cardX = place(page.cardWidth);
     }
-    Connections {
-        target: host.page
-        function onCardHeightChanged() { host.cardH = host.page.cardHeight; }
-    }
-    onOpenChanged: if (open) cardH = page.cardHeight
+    Binding { target: host; property: "cardH"; value: host.page?.cardHeight ?? 0; when: host.open; restoreMode: Binding.RestoreNone }
 
     screen: modelData
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    visible: primary
+    // Gone once it has faded out: only then does KWin give the keyboard back to your window.
+    visible: open || sheet.opacity > 0.01
+    // Opened by resting on the bar, not by a click: your typing stays in your window.
+    // (A function: as a property it can lag behind `open`, long enough to grab the keyboard.)
+    function peek() { return (Ui.open === "music" && !Ui.musicPinned) || (Ui.open === "downloads" && !Ui.downloadsPinned); }
     WlrLayershell.namespace: "obelisk-popout"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: open && !peek() ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     // Closed: no input at all. Open: everything below the bar (outside clicks close).
     Item { id: nothing }
@@ -127,11 +130,9 @@ PanelWindow {
 
         MouseArea { anchors.fill: parent }
         HoverHandler {
-            id: sheetHover
             enabled: host.open
-            onHoveredChanged: Ui.musicHoverPopout = hovered
+            onHoveredChanged: { Ui.musicHoverPopout = hovered; Ui.downloadsHoverPopout = hovered; }
         }
-
         Item {
             anchors.fill: parent
             clip: true

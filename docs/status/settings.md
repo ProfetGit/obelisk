@@ -29,3 +29,6 @@
 - Fixed: page content could scroll over the page title (Flickable wasn't clipped); `property bool right` clashed with Item.right (FINAL).
 - Verified by screenshots: all 8 pages, search "sound" → Sound devices + Play a sound, pick "seconds"/"dock" → page switch + scroll + glow; log clean.
 - Untested by hand: clicks on the new controls (custom colour strip, reset, copy, restart, test notification, KDE tiles), typing into search with a real keyboard.
+
+## UX polish pass (2026-12-28)
+- About > Restart the desktop reloads the service file first and keeps apps open (see foundation). Texts shortened and corrected.

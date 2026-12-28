@@ -95,7 +95,7 @@ ColumnLayout {
 
     Group {
         title: "Storage"
-        note: "Free up space on the system drive with “Clean up” in the updates window, or by emptying the Trash."
+        note: "Running low? Empty the Trash, or let the updates window clear old update downloads."
         Repeater {
             model: page.info?.disks ?? []
             delegate: SettingRow {
@@ -144,7 +144,7 @@ ColumnLayout {
         }
         SettingRow {
             title: "Restart the desktop"
-            sub: page.askRestart ? "Click again — the bar, dock and wallpaper blink off for a second. Your apps stay open."
+            sub: page.askRestart ? "Click again: the bar, dock and wallpaper blink off for a second. Your apps stay open."
                                  : "If the bar, dock or pop-ups act up. Your apps stay open."
             Chip {
                 label: page.askRestart ? "Yes, restart" : "Restart"
@@ -152,7 +152,8 @@ ColumnLayout {
                 on: page.askRestart
                 onClicked: {
                     if (!page.askRestart) { page.askRestart = true; restartCancel.restart(); return; }
-                    Quickshell.execDetached(["systemctl", "--user", "restart", "obelisk.service"]);
+                    // Reload first: a changed service file decides what the restart closes.
+                    Quickshell.execDetached(["sh", "-c", "systemctl --user daemon-reload; exec systemctl --user restart obelisk.service"]);
                 }
             }
         }

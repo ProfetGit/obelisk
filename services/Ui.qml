@@ -14,23 +14,32 @@ Singleton {
     // Screen-x of the island that opened the current popout, for placing it.
     property real anchorX: 0
     property real anchorWidth: 0
+    // Screen that island is on; "" = the main one.
+    property string anchorScreen: ""
+    // One of the cards under the bar is open (not a panel with a window of its own).
+    readonly property bool popoutOpen: ["stats", "control", "calendar", "window", "updates", "music", "downloads"].includes(open)
+
+    function _anchor(item) {
+        const p = item ? item.mapToItem(null, 0, 0) : null;
+        anchorX = p ? p.x : 0;
+        anchorWidth = p ? item.width : 0;
+        anchorScreen = item?.QsWindow?.window?.screen?.name ?? "";
+    }
 
     // Without an anchor (keyboard), popouts sit at the right edge.
     function toggle(name) {
-        if (open !== name) { anchorX = 0; anchorWidth = 0; }
+        if (open !== name) _anchor(null);
         if (name === "clipboard" && open !== name) { clipX = -1; clipY = -1; }
         open = (open === name) ? "" : name;
     }
     function toggleAt(name, item) {
-        const p = item.mapToItem(null, 0, 0);
-        anchorX = p.x;
-        anchorWidth = item.width;
-        open = (open === name) ? "" : name;
+        const screen = anchorScreen;
+        _anchor(item);
+        // The same island on another screen moves the card there instead of closing it.
+        open = (open === name && anchorScreen === screen) ? "" : name;
     }
     function openAt(name, item) {
-        const p = item.mapToItem(null, 0, 0);
-        anchorX = p.x;
-        anchorWidth = item.width;
+        _anchor(item);
         open = name;
     }
 
@@ -50,19 +59,20 @@ Singleton {
         onTriggered: if (!root.musicHoverIsland && !root.musicHoverPopout && root.open === "music" && !root.musicPinned) root.open = ""
     }
 
-    // Hover-driven downloads popout: same idea as music, no pin.
+    // Hover-driven downloads popout: the same.
     property bool downloadsHoverIsland: false
     property bool downloadsHoverPopout: false
+    property bool downloadsPinned: false
     onDownloadsHoverIslandChanged: _syncDownloadsHover()
     onDownloadsHoverPopoutChanged: _syncDownloadsHover()
     function _syncDownloadsHover() {
         if (downloadsHoverIsland || downloadsHoverPopout) downloadsCloseTimer.stop();
-        else if (open === "downloads") downloadsCloseTimer.restart();
+        else if (open === "downloads" && !downloadsPinned) downloadsCloseTimer.restart();
     }
     Timer {
         id: downloadsCloseTimer
         interval: 350
-        onTriggered: if (!root.downloadsHoverIsland && !root.downloadsHoverPopout && root.open === "downloads") root.open = ""
+        onTriggered: if (!root.downloadsHoverIsland && !root.downloadsHoverPopout && root.open === "downloads" && !root.downloadsPinned) root.open = ""
     }
 
     // Clipboard panel: global pointer position it opens at (-1 = middle of the main screen).
@@ -75,11 +85,15 @@ Singleton {
         clipY = p.length === 2 && !isNaN(p[1]) ? p[1] : -1;
         open = "clipboard";
     }
-    function show(name) { open = name; }
+    function show(name) {
+        if (open !== name) _anchor(null);
+        open = name;
+    }
     function close() { open = ""; }
 
     onOpenChanged: {
         if (open !== "music") musicPinned = false;
+        if (open !== "downloads") downloadsPinned = false;
         if (GameMode.sleeping && open !== "") open = "";
     }
 }

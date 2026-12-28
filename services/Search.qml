@@ -58,14 +58,14 @@ Singleton {
     // Session actions. confirm: needs a second Enter/click.
     readonly property var systemActions: [
         { name: "Lock screen", words: ["lock", "lock screen", "power"], icon: "system-lock-screen", cmd: ["loginctl", "lock-session"] },
-        { name: "Obelisk settings", words: ["settings", "preferences", "obelisk", "accent", "colour", "color", "shortcuts", "dock", "options"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "open"] },
-        { name: "Ask the assistant", words: ["ai", "assistant", "claude", "chat", "ask"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "ai", "toggle"] },
-        { name: "Customize the top bar", words: ["top bar", "customize", "customise", "island", "bar", "icons"], icon: "preferences-desktop", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "page", "topbar"] },
+        { name: "Obelisk settings", words: ["settings", "preferences", "obelisk", "accent", "colour", "color", "shortcuts", "dock", "options"], glyph: "gear", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "open"] },
+        { name: "Ask the assistant", words: ["ai", "assistant", "claude", "chat", "ask"], glyph: "obelisk", cmd: ["qs", "ipc", "-c", "obelisk", "call", "ai", "toggle"] },
+        { name: "Customize the top bar", words: ["top bar", "customize", "customise", "island", "bar", "icons"], glyph: "sliders", cmd: ["qs", "ipc", "-c", "obelisk", "call", "settings", "page", "topbar"] },
         { name: "Update the system", words: ["update", "updates", "upgrade", "software update"], icon: "system-software-update", cmd: ["qs", "ipc", "-c", "obelisk", "call", "updates", "open"] },
         { name: "Sleep", words: ["sleep", "suspend", "power"], icon: "system-suspend", cmd: ["systemctl", "suspend"] },
-        { name: "Restart", words: ["restart", "reboot", "power"], icon: "system-reboot", confirm: "Press Enter again to restart", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "restart"] },
-        { name: "Shut down", words: ["shut down", "shutdown", "power off", "turn off"], icon: "system-shutdown", confirm: "Press Enter again to shut down", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "shutdown"] },
-        { name: "Log out", words: ["log out", "logout", "sign out", "power"], icon: "system-log-out", confirm: "Press Enter again to log out", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "logout"] }
+        { name: "Restart", words: ["restart", "reboot", "power"], icon: "system-reboot", confirm: "Press Enter or click again to restart", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "restart"] },
+        { name: "Shut down", words: ["shut down", "shutdown", "power off", "turn off"], icon: "system-shutdown", confirm: "Press Enter or click again to shut down", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "shutdown"] },
+        { name: "Log out", words: ["log out", "logout", "sign out", "power"], icon: "system-log-out", confirm: "Press Enter or click again to log out", cmd: ["qs", "ipc", "-c", "obelisk", "call", "session", "start", "logout"] }
     ]
 
     // ---- usage ----------------------------------------------------------
@@ -230,7 +230,7 @@ Singleton {
                                0.7 * match(q, a.genericName),
                                0.6 * (a.keywords || []).reduce((m, k) => Math.max(m, match(q, k)), 0),
                                0.4 * (match(q, a.comment) >= 80 ? 80 : 0));
-            if (s > 0) out.push({ kind: "app", group: "Apps", name: a.name, sub: isHidden(a.id) ? "Hidden from launcher" : (a.genericName || a.comment || ""), icon: appIcon(a.icon), entry: a, key: "app:" + a.id, s: s + Math.min(40, score("app:" + a.id) * 4) });
+            if (s > 0) out.push({ kind: "app", group: "Apps", name: a.name, sub: isHidden(a.id) ? "Hidden from launcher" : ([a.genericName, a.comment].find(t => t && t !== a.name) ?? ""), icon: appIcon(a.icon), entry: a, key: "app:" + a.id, s: s + Math.min(40, score("app:" + a.id) * 4) });
         }
         for (const g of games) {
             const s = match(q, g.name, true);
@@ -239,11 +239,11 @@ Singleton {
         for (const p of settingsPages) {
             const k = p.entry;
             const s = Math.max(match(q, k.name), 0.75 * p.keywords.reduce((m, w) => Math.max(m, match(q, w)), 0), 0.5 * (match(q, k.comment) >= 80 ? 80 : 0));
-            if (s >= 50) out.push({ kind: "setting", group: "Settings", name: k.name, sub: k.comment || "System Settings", icon: appIcon(k.icon), entry: k, key: "app:" + k.id, s: s - 10 });
+            if (s >= 50) out.push({ kind: "setting", group: "Settings", name: k.name, sub: k.comment && k.comment !== k.name ? k.comment : "System Settings", icon: appIcon(k.icon), entry: k, key: "app:" + k.id, s: s - 10 });
         }
         for (const a of systemActions) {
             const s = Math.max(match(q, a.name), ...a.words.map(w => match(q, w)));
-            if (s >= 60 && q.length >= 3) out.push({ kind: "system", group: "System", name: a.name, sub: "", icon: Quickshell.iconPath(a.icon, "system-run"), action: a, confirm: a.confirm, key: "system:" + a.name, s: s });
+            if (s >= 60 && q.length >= 3) out.push({ kind: "system", group: "System", name: a.name, sub: "", glyph: a.glyph ?? "", icon: a.glyph ? "" : Quickshell.iconPath(a.icon, "system-run"), action: a, confirm: a.confirm, key: "system:" + a.name, s: s });
         }
         out.sort((a, b) => b.s - a.s);
         // Drop weak letter-order matches when there are real ones.

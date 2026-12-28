@@ -12,15 +12,35 @@ quit at once, so asking for the data afterwards finds an empty clipboard.
 
 When the clipboard goes empty because the app that copied quits, the newest history
 entry is put back (what Klipper did under Plasma), so a screenshot can still be pasted.
+
+Every wait has a limit: an app that offers a copy but never hands it over must not leave
+a helper behind.
 """
-import time
 import os
+import select
+import signal
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 MAX_ITEMS = "500"
 TEXT_TYPES = ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT")
 NATIVE = ("image/png", "image/jpeg", "image/gif", "image/bmp")
+FORGOT = Path.home() / ".cache" / "obelisk" / "clip-forgot"
+
+
+def drain(limit):
+    """What the copying app sends, or None when it hasn't finished within `limit` seconds."""
+    end, parts = time.monotonic() + limit, []
+    while True:
+        left = end - time.monotonic()
+        if left <= 0 or not select.select([0], [], [], left)[0]:
+            return None
+        part = os.read(0, 1 << 20)
+        if not part:
+            return b"".join(parts)
+        parts.append(part)
 
 
 def paste(mime):
@@ -44,6 +64,12 @@ def restore_last():
     time.sleep(0.6)
     if list_types():
         return
+    # Emptied on purpose: `clip` just forgot what was on it.
+    try:
+        if time.time() - FORGOT.stat().st_mtime < 10:
+            return
+    except OSError:
+        pass
     r = subprocess.run(["cliphist", "list"], capture_output=True, timeout=10)
     line = r.stdout.split(b"\n", 1)[0]
     if not line.strip():
@@ -65,7 +91,7 @@ def restore_last():
 
 
 def main_png():
-    data = sys.stdin.buffer.read()
+    data = drain(20)
     if os.environ.get("CLIPBOARD_STATE", "") != "data" or not data:
         return
     types = list_types()
@@ -77,10 +103,7 @@ def main_png():
 
 def main():
     # wl-paste hands us the content on stdin; we pick the type ourselves, so just drain it.
-    try:
-        sys.stdin.buffer.read()
-    except Exception:
-        pass
+    drain(10)
     state = os.environ.get("CLIPBOARD_STATE", "")
     if state == "nil":
         restore_last()
@@ -115,4 +138,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main_png() if sys.argv[1:] == ["png"] else main()
+    signal.alarm(60)
+    try:
+        main_png() if sys.argv[1:] == ["png"] else main()
+    except subprocess.TimeoutExpired:
+        pass

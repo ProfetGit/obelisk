@@ -135,6 +135,15 @@ Singleton {
         running: root.detailed && root.enabled
         onTriggered: if (!topProc.running) topProc.running = true
     }
+    // Process names cut short or made for machines, as the app they belong to.
+    function appName(proc, running) {
+        if (/^(kworker|ksoftirqd|migration|rcu|irq\/|kswapd|kcompactd|nvidia-|nv_|btrfs|jbd2|kthreadd|khugepaged|ksmd|kdmflush)/.test(proc)) return "Linux system";
+        if (/^(Isolated |Web Content|WebExtensions|Privileged Cont|RDD Process|Socket Process|Utility Process|GeckoMain)/.test(proc)) return running["zen-bin"] ? "Zen Browser" : running["firefox"] ? "Firefox" : "Web browser";
+        const known = ({ "zen-bin": "Zen Browser", qs: "Obelisk desktop", quickshell: "Obelisk desktop", kwin_wayland: "Windows and effects",
+                         Xwayland: "Windows and effects", WebKitWebProces: "Web pages inside apps", WebKitNetworkPr: "Web pages inside apps",
+                         pipewire: "Sound", "pipewire-pulse": "Sound", wireplumber: "Sound", python: "Python scripts", python3: "Python scripts" })[proc];
+        return known ?? DesktopEntries.heuristicLookup(proc)?.name ?? proc.charAt(0).toUpperCase() + proc.slice(1);
+    }
     Process {
         id: topProc
         environment: ({ LC_ALL: "C" })
@@ -146,11 +155,11 @@ Singleton {
                 const h = last.findIndex(l => /^\s*PID\s/.test(l));
                 if (h < 0) return;
                 const unit = s => { const n = parseFloat(s); return s.endsWith("g") ? n * 1024 : s.endsWith("m") ? n : n / 1024; };
-                const byName = {};
-                for (const l of last.slice(h + 1)) {
-                    const f = l.trim().split(/\s+/);
-                    if (f.length < 12) continue;
-                    const name = f.slice(11).join(" ");
+                const byName = {}, running = {};
+                const rows = last.slice(h + 1).map(l => l.trim().split(/\s+/)).filter(f => f.length >= 12);
+                for (const f of rows) running[f[11]] = true;
+                for (const f of rows) {
+                    const name = root.appName(f.slice(11).join(" "), running);
                     const e = byName[name] || (byName[name] = { name: name, cpu: 0, memMb: 0 });
                     e.cpu += parseFloat(f[8]) || 0;
                     e.memMb += unit(f[5]);

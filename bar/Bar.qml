@@ -34,7 +34,10 @@ PanelWindow {
         Region { item: left }
         Region { item: center }
         Region { item: right }
+        // A card is open: the gaps between the islands close it, like the rest of the screen.
+        Region { item: Ui.popoutOpen ? strip : nothing }
     }
+    Item { id: nothing }
 
     // Windows on this screen and desktop, not minimized.
     TM.TasksModel {
@@ -111,6 +114,11 @@ PanelWindow {
                 height: 1
                 color: Theme.color.stripEdge
             }
+        }
+        MouseArea {
+            anchors.fill: strip
+            enabled: Ui.popoutOpen
+            onClicked: Ui.close()
         }
 
         Row {

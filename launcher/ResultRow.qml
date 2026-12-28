@@ -13,6 +13,8 @@ Item {
     signal hovered()
     signal clicked(bool alt)
     signal menuRequested(point at)
+    // Drawn glyph instead of an app icon.
+    readonly property string glyph: modelData.kind === "ask" ? "obelisk" : modelData.kind === "calc" ? "equals" : modelData.glyph || ""
 
     height: 50
 
@@ -23,25 +25,17 @@ Item {
         width: 32
         height: 32
         radius: Theme.radius.sm
-        color: root.modelData.kind === "calc" || root.modelData.kind === "ask" ? Theme.color.accentSoft : "transparent"
+        color: root.glyph !== "" ? Theme.color.accentSoft : "transparent"
 
         Icon {
-            visible: root.modelData.kind === "ask"
+            visible: root.glyph !== ""
             anchors.centerIn: parent
-            name: "obelisk"
-            size: 24
-            color: Theme.color.accent
-        }
-
-        Icon {
-            visible: root.modelData.kind === "calc"
-            anchors.centerIn: parent
-            name: "equals"
-            size: 18
+            name: root.glyph
+            size: root.glyph === "obelisk" ? 24 : 18
             color: Theme.color.accent
         }
         Image {
-            visible: ["app", "file", "setting", "system", "web"].indexOf(root.modelData.kind) >= 0
+            visible: root.glyph === "" && root.modelData.kind !== "game"
             anchors.centerIn: parent
             width: 32
             height: 32
@@ -49,7 +43,7 @@ Item {
             fillMode: Image.PreserveAspectFit
             property bool failed: false
             source: failed ? Quickshell.iconPath("application-x-executable")
-                  : ["app", "file", "setting", "system", "web"].indexOf(root.modelData.kind) >= 0 ? root.modelData.icon : ""
+                  : visible ? root.modelData.icon : ""
             onStatusChanged: if (status === Image.Error) failed = true
         }
         ClippingRectangle {

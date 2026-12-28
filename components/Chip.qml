@@ -10,6 +10,7 @@ Rectangle {
     property bool dot: false
     property color dotColor: Theme.color.accent
     readonly property alias hovered: cm.containsMouse
+    readonly property alias pressed: cm.pressed
     signal clicked()
     height: 28
     width: cRow.implicitWidth + 24

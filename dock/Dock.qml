@@ -7,8 +7,8 @@ import qs.theme
 import qs.services
 import qs.components
 
-// Auto-hide dock: slides up when the pointer touches the bottom edge under it,
-// or when nothing is focused; slides away after a short delay.
+// Auto-hide dock: slides up when the pointer touches the bottom edge under it;
+// slides away after a short delay.
 PanelWindow {
     id: dock
     required property ShellScreen modelData
@@ -75,15 +75,22 @@ PanelWindow {
         previewX = p.item.mapToItem(dock.contentItem, p.item.width / 2, 0).x;
         previewWanted = true;
     }
+    // Moving to a neighbour, its "entered" comes before this one's "left", so a
+    // leave only counts while that icon is still the one being waited for.
     function previewHovered(item) {
-        if (item.hovered && item.windows > 0) {
-            pendingPreview = { item: item, appId: item.model.AppId };
+        if (item.hovered) {
             previewClose.stop();
-            previewOpen.restart();
-        } else {
+            if (item.windows > 0) {
+                pendingPreview = { item: item, appId: item.model.AppId };
+                previewOpen.restart();
+            } else {
+                pendingPreview = null;
+                previewOpen.stop();
+                previewWanted = false;
+            }
+        } else if (!pendingPreview || pendingPreview.item === item) {
             previewOpen.stop();
-            if (item.hovered) previewWanted = false;
-            else previewClose.restart();
+            previewClose.restart();
         }
     }
     function closePreview() { previewOpen.stop(); previewWanted = false; }
@@ -201,7 +208,7 @@ PanelWindow {
         if (n) entries.push({ separator: true });
         const url = role(i, TM.AbstractTasksModel.LauncherUrlWithoutIcon);
         const pinned = role(i, TM.AbstractTasksModel.HasLauncher);
-        entries.push({ text: "New window", icon: "plus", action: "new", target: idx });
+        entries.push({ text: n ? "New window" : "Open", icon: n ? "plus" : "open", action: "new", target: idx });
         if (url && url.toString()) entries.push({ text: pinned ? "Unpin from dock" : "Pin to dock", icon: pinned ? "unpin" : "pin", action: pinned ? "unpin" : "pin", url: url });
         if (n) entries.push({ text: n > 1 ? "Close all" : "Close", icon: "close", action: "close", target: idx, danger: true });
         if (n) {
@@ -267,7 +274,7 @@ PanelWindow {
             height: dock.panelHeight
             Behavior on width { Anim { duration: Theme.anim.slow } }
 
-            opacity: dock.shown ? 1 : 0
+            opacity: dock.shown && list.count > 0 ? 1 : 0
             transform: Translate { y: dock.shown ? 0 : dock.panelHeight + dock.gap + 12; Behavior on y { AnimInOut { entering: dock.shown } } }
             Behavior on opacity { AnimInOut { entering: dock.shown } }
 
@@ -308,7 +315,7 @@ PanelWindow {
                     }
                     flash: dock.flashIndex === index
                     z: dragging ? 10 : 0
-                    onActivated: { dock.closePreview(); dock.activate(index); }
+                    onActivated: { dock.menuOpen = false; dock.closePreview(); dock.activate(index); }
                     onWheelStep: dir => dock.cycle(index, dir)
                     onDragMoved: x => { dock.closePreview(); dock.dragTo(index, x); }
                     onDragEnded: tasks.syncLaunchers()
@@ -328,7 +335,13 @@ PanelWindow {
                         AnimExit { property: "scale"; to: 0.6 }
                     }
                 }
-                displaced: Transition { Anim { properties: "x"; duration: Theme.anim.slow } }
+                // Also finishes the entrance, for apps that open right after each other.
+                displaced: Transition {
+                    ParallelAnimation {
+                        Anim { properties: "x"; duration: Theme.anim.slow }
+                        Anim { properties: "opacity,scale"; to: 1 }
+                    }
+                }
                 move: Transition { Anim { properties: "x" } }
                 moveDisplaced: Transition { Anim { properties: "x" } }
             }

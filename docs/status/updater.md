@@ -18,3 +18,6 @@
 - Old CachyOS updater off (user asked, 2026-12-01): `systemctl --user mask arch-update.timer` (it is enabled globally in /etc, so disable alone doesn't stick; undo: `systemctl --user unmask arch-update.timer`) and tray autostart hidden with `~/.config/autostart/arch-update-tray.desktop` (Hidden=true; delete it to undo).
 - BUG FIXED (first real run, 2026-12-01): sync of the private db copy failed with "Permission denied" on `*.db.part`: pacman 7 downloads as the sandbox user `alpm` (`DownloadUser = alpm`) and `mkdtemp` made the dir 0700 root. Now chmod 0755. Permission errors are now explained as an updater fault, not "download failed". Nothing was changed by that run except one restore point (`/.obelisk-snapshots/pre-update-2026-12-01_164954`).
 - Gotchas: `font.pixelSize` must be an int (10.5 took the whole shell down); a Flow with `visible: visibleChildren.length > 0` never shows (children of an invisible item are invisible).
+
+## UX polish pass (2026-12-28)
+- The card was cut off the first time it opened after a start: `PopoutHost.cardH` now follows the page all the time it is open. Six steps (with AUR) fit on one line.

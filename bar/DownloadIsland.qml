@@ -15,12 +15,13 @@ Island {
     padding: idle ? 6 : 8
     rightPadding: 12
     readonly property bool open: Ui.open === "downloads"
-    lit: open || idleMouse.containsMouse
+    lit: open || hover.hovered
     spacing: 8
 
     // Fixed widths so a changing percent/speed never nudges the island's size.
     TextMetrics { id: pctMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.md; font.features: { "tnum": 1 }; text: "100%" }
     TextMetrics { id: speedMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.md; font.features: { "tnum": 1 }; text: "999 MB/s" }
+    TextMetrics { id: sizeMetrics; font.family: Theme.font.family; font.pixelSize: Theme.font.md; font.features: { "tnum": 1 }; text: "999 MB" }
 
     Timer { id: hoverClose; interval: 350; onTriggered: Ui.downloadsHoverIsland = false }
     Timer {
@@ -39,12 +40,15 @@ Island {
     }
 
     overlay: [
+        // No hoverEnabled here: this lies over the row and would keep the pointer from its HoverHandler.
         MouseArea {
-            id: idleMouse
             anchors.fill: parent
-            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: Ui.open === "downloads" ? Ui.close() : Ui.openAt("downloads", root)
+            onClicked: {
+                if (root.open && Ui.downloadsPinned) { Ui.close(); return; }
+                Ui.downloadsPinned = true;
+                Ui.openAt("downloads", root);
+            }
         },
         Rectangle {
             anchors.bottom: parent.bottom
@@ -65,8 +69,8 @@ Island {
         visible: root.idle
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
-        Icon { anchors.verticalCenter: parent.verticalCenter; name: "update"; size: 15; color: idleMouse.containsMouse ? Theme.color.text : Theme.color.textDim }
-        FadeText { anchors.verticalCenter: parent.verticalCenter; value: "Downloads"; color: idleMouse.containsMouse ? Theme.color.text : Theme.color.textDim }
+        Icon { anchors.verticalCenter: parent.verticalCenter; name: "download"; size: 15; color: hover.hovered ? Theme.color.text : Theme.color.textDim }
+        FadeText { anchors.verticalCenter: parent.verticalCenter; value: "Downloads"; color: hover.hovered ? Theme.color.text : Theme.color.textDim }
     }
 
     // Just finished, nothing else running: a quick checkmark + name.
@@ -88,7 +92,7 @@ Island {
         visible: root.current !== null
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
-        Icon { anchors.verticalCenter: parent.verticalCenter; name: "update"; size: 15; color: Theme.color.accent }
+        Icon { anchors.verticalCenter: parent.verticalCenter; name: "download"; size: 15; color: Theme.color.accent }
         FadeText {
             anchors.verticalCenter: parent.verticalCenter
             value: root.current ? root.current.filename : ""
@@ -105,9 +109,11 @@ Island {
         StyledText {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.current && root.current.state !== "paused"
-            width: Math.ceil(pctMetrics.advanceWidth)
+            // Some sites don't say how big the file is: show how much has arrived instead.
+            readonly property bool sized: root.current !== null && root.current.total_bytes > 0
+            width: Math.ceil((sized ? pctMetrics : sizeMetrics).advanceWidth)
             horizontalAlignment: Text.AlignRight
-            text: root.current ? Math.round(Downloads.progress(root.current) * 100) + "%" : ""
+            text: !root.current ? "" : sized ? Math.round(Downloads.progress(root.current) * 100) + "%" : Downloads.receivedLabel(root.current)
             color: Theme.color.textDim
             font.features: { "tnum": 1 }
         }
@@ -124,9 +130,9 @@ Island {
             spacing: 2
             visible: Downloads.active.length > 1
             Rectangle {
-                width: 18; height: 16; radius: Theme.radius.sm
+                width: Math.max(18, moreText.implicitWidth + 8); height: 16; radius: Theme.radius.sm
                 color: Theme.color.surface3
-                StyledText { anchors.centerIn: parent; text: "+" + (Downloads.active.length - 1); font.pixelSize: Theme.font.sm; color: Theme.color.textDim }
+                StyledText { id: moreText; anchors.centerIn: parent; text: "+" + (Downloads.active.length - 1); font.pixelSize: Theme.font.sm; color: Theme.color.textDim }
             }
         }
     }

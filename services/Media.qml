@@ -171,6 +171,6 @@ Singleton {
         repeat: true
         running: root.playing && !GameMode.sleeping
         triggeredOnStart: true
-        onTriggered: { root.active.positionChanged(); root.position = root.active.position; }
+        onTriggered: { root.active.positionChanged(); root.position = root.length > 0 ? Math.min(root.active.position, root.length) : root.active.position; }
     }
 }
