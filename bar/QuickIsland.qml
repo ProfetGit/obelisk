@@ -52,7 +52,7 @@ Island {
                 scale: mouse.pressed ? 0.86 : 1
                 Behavior on scale { Anim { duration: Theme.anim.fast } }
             }
-            Tooltip { text: slot.entry?.name ?? slot.act?.name ?? ""; show: mouse.containsMouse && !mouse.pressed }
+            Tooltip { text: slot.entry?.name ?? slot.act?.name ?? ""; show: mouse.containsMouse; pressed: mouse.pressed }
             MouseArea {
                 id: mouse
                 anchors.fill: parent

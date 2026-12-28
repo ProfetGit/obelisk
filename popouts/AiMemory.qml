@@ -51,7 +51,7 @@ Flickable {
                 font.pixelSize: Theme.font.sm
                 color: Theme.color.textDim
                 text: Config.settings.aiMemory
-                      ? "Notes are kept on this computer and sent along with your chats. Say “remember…” or “forget…” any time. Private chats can read them but never add to them."
+                      ? "Notes are kept on this computer and sent along with your chats. Say “remember…” or “forget…” any time. Chats with Local can read them but never add to them."
                       : "Memory is off: nothing is read or saved. Your notes are kept for when you switch it back on."
             }
         }

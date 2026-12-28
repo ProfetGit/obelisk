@@ -149,7 +149,7 @@ Flickable {
             wrapMode: Text.WordWrap
             font.pixelSize: Theme.font.sm
             color: Theme.color.textDim
-            text: "Meta+Z opens the panel · Meta+Shift+Z asks about part of the screen · Meta+X asks about highlighted text.\n\nQuick, Smart and Deep thinker send your messages to Claude. Private stays on this computer. Voice typing is turned into text on this computer (English) and only listens between your two clicks on the microphone."
+            text: "Meta+Z opens the panel · Meta+Shift+Z asks about part of the screen · Meta+X asks about highlighted text.\n\nClaude, Codex and Antigravity get your messages over the internet. Local stays on this computer. Voice typing is turned into text on this computer (English) and only listens between your two clicks on the microphone."
         }
     }
 }

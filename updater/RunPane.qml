@@ -135,8 +135,11 @@ Column {
 
     // ---- steps ----
     Flow {
+        id: steps
+        // With the AUR step there are six: closer together, so they stay on one line.
+        readonly property bool tight: root.stages.length > 5
         width: parent.width
-        spacing: 14
+        spacing: tight ? 8 : 14
         topPadding: 2
         Repeater {
             model: root.stages
@@ -146,7 +149,7 @@ Column {
                 required property int index
                 readonly property bool done: index < root.stageIndex
                 readonly property bool now: index === root.stageIndex
-                spacing: 5
+                spacing: steps.tight ? 3 : 5
                 Item {
                     width: 14
                     height: 14

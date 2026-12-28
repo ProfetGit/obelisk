@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Runs each time the shell stops (ExecStopPost in obelisk.service).
+
+Apps opened from the dock or the launcher live in the shell's own service. The service
+stops only the shell itself (KillMode=process), so a restart or a crash leaves them open;
+this clears away the shell's helpers, which would otherwise pile up.
+
+When the whole session ends (log out, shut down) everything goes, apps too.
+
+  obelisk-sweep [target]    target: the unit whose stop means "the session ends"
+"""
+import os
+import signal
+import subprocess
+import sys
+import time
+
+TOOLS = {"obelisk-hub", "sound-watch", "clip-store", "wallpapers", "settings-pages", "steam-games"}
+ME = os.getpid()
+
+
+def cgroup(pid):
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def table():
+    """pid -> (parent, arguments) for everything in this service, except this script."""
+    mine, found = cgroup("self"), {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit() or int(d) == ME or cgroup(d) != mine:
+            continue
+        try:
+            with open(f"/proc/{d}/stat") as f:
+                parent = int(f.read().rsplit(")", 1)[1].split()[1])
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                args = f.read().decode("utf-8", "replace").rstrip("\0").split("\0")
+        except (OSError, ValueError, IndexError):
+            continue
+        found[int(d)] = (parent, args)
+    return found
+
+
+def is_helper(parent, args):
+    names = [os.path.basename(a) for a in args[:5]]
+    if any(n in TOOLS and "/tools/" in a for n, a in zip(names, args)):
+        return True
+    if "ctl.py" in names and args[-1] == "watch":
+        return True
+    if names[0] == "ydotoold" and any(a.endswith("/obelisk-ydotool.socket") for a in args):
+        return True
+    # Left behind by the shell, not started by someone in a terminal.
+    return parent == os.getppid() and (args == ["pactl", "subscribe"] or (names[0] == "nvidia-smi" and "-lms" in args))
+
+
+def helpers(procs):
+    out = {p for p, (parent, args) in procs.items() if is_helper(parent, args)}
+    while True:
+        more = {p for p, (parent, _) in procs.items() if parent in out} - out
+        if not more:
+            return out
+        out |= more
+
+
+def session_ends(target):
+    try:
+        jobs = subprocess.run(["systemctl", "--user", "list-jobs", "--plain", "--no-legend"],
+                              capture_output=True, text=True, timeout=1).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(j.split()[1:3] == [target, "stop"] for j in jobs.splitlines())
+
+
+def end(pids, sig):
+    for p in pids:
+        try:
+            os.kill(p, sig)
+        except OSError:
+            pass
+
+
+def main():
+    everything = session_ends(sys.argv[1] if len(sys.argv) > 1 else "graphical-session.target")
+
+    def left():
+        procs = table()
+        return set(procs) if everything else helpers(procs)
+
+    pids = left()
+    end(pids, signal.SIGTERM)
+    limit = time.monotonic() + 1.5
+    while pids and time.monotonic() < limit:
+        time.sleep(0.05)
+        pids &= set(table())
+    end(pids, signal.SIGKILL)
+
+
+if __name__ == "__main__":
+    main()

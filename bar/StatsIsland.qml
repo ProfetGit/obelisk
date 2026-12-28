@@ -42,7 +42,8 @@ Island {
             id: loadText
             anchors.verticalCenter: parent.verticalCenter
             fixedWidth: Math.ceil(pctMetrics.advanceWidth)
-            text: Math.round(parent.load) + "%"
+            // 100 drops its sign so a busy computer doesn't push the whole bar sideways.
+            text: Math.round(parent.load) >= 100 ? "100" : Math.round(parent.load) + "%"
             horizontalAlignment: Text.AlignRight
             font.weight: Font.DemiBold
             color: parent.hot ? Theme.color.danger : Theme.color.text

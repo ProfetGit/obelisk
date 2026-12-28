@@ -16,7 +16,7 @@ Singleton {
         readonly property color border: "#2b2b31"
         readonly property color text: "#e7e7ea"
         readonly property color textDim: "#a0a0a8"
-        readonly property color textFaint: "#62626a"
+        readonly property color textFaint: "#767680"
         readonly property color accent: root._accent
         readonly property color accentText: root._accentText
         readonly property color accentSoft: Qt.alpha(root._accent, 0.16)

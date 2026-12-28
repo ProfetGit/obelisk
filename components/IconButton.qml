@@ -11,6 +11,7 @@ Item {
     property bool active: false
     property string tooltip: ""
     readonly property bool hovered: mouse.containsMouse
+    property alias buttons: mouse.acceptedButtons
     signal clicked(var mouse)
     signal wheeled(int dir)
 
@@ -35,15 +36,14 @@ Item {
         Behavior on scale { Anim { duration: Theme.anim.fast } }
     }
 
-    Tooltip { text: root.tooltip; show: mouse.containsMouse && !mouse.pressed }
+    Tooltip { text: root.tooltip; show: mouse.containsMouse; pressed: mouse.pressed }
 
     MouseArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         cursorShape: Qt.PointingHandCursor
         onClicked: m => root.clicked(m)
-        onWheel: w => root.wheeled(w.angleDelta.y > 0 ? 1 : -1)
+        onWheel: w => { if (w.angleDelta.y !== 0) root.wheeled(w.angleDelta.y > 0 ? 1 : -1); }
     }
 }

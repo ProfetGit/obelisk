@@ -38,6 +38,7 @@ PanelWindow {
     property bool menuOpen: false
     property var menuItem: null
     property bool confirmClear: false
+    property bool touched: false    // false until you move in the list: it then stays at the newest
 
     function isLink(it) { return it && it.kind === "text" && /^(https?:\/\/|www\.)\S+$/i.test(it.text.trim()); }
     function close() { menuOpen = false; Ui.close(); }
@@ -52,10 +53,9 @@ PanelWindow {
         if (!it) return;
         list.currentIndex = i;
         menuItem = it;
-        const e = [
-            { text: "Paste", icon: "paste", action: "paste" },
-            { text: "Copy only", icon: "copy", action: "copy" }
-        ];
+        const e = Config.settings.clipAutoPaste
+            ? [{ text: "Paste", icon: "paste", action: "paste" }, { text: "Copy only", icon: "copy", action: "copy" }]
+            : [{ text: "Copy", icon: "copy", action: "copy" }];
         if (isLink(it)) e.push({ text: "Open link", icon: "open", action: "open" });
         e.push({ separator: true });
         e.push({ text: it.pinned ? "Unpin" : "Pin", icon: it.pinned ? "unpin" : "pin", action: "pin" });
@@ -74,24 +74,30 @@ PanelWindow {
         else if (e.action === "copy") { Clipboard.copy(it); close(); }
         else if (e.action === "open") { const t = it.text.trim(); Qt.openUrlExternally(/^www\./i.test(t) ? "https://" + t : t); close(); }
         else if (e.action === "pin") Clipboard.setPinned(it, !it.pinned);
-        else if (e.action === "delete") Clipboard.remove(it);
+        else if (e.action === "delete") remove(it);
     }
+    function remove(it) { settling.restart(); touched = true; Clipboard.remove(it); }
     function select(i) {
         menuOpen = false;
+        touched = true;
         list.currentIndex = Math.max(0, Math.min(items.length - 1, i));
+        list.positionViewAtIndex(list.currentIndex, ListView.Contain);
     }
+    function toTop() { list.currentIndex = 0; list.positionViewAtBeginning(); }
+    onItemsChanged: if (!touched) Qt.callLater(toTop)
+    Timer { id: settling; interval: 400 }
 
     onWantChanged: {
         menuOpen = false;
         confirmClear = false;
         if (!want) return;
+        touched = false;
         search.text = "";
         Clipboard.refresh();
-        list.currentIndex = 0;
-        list.positionViewAtBeginning();
+        toTop();
         search.forceActiveFocus();
     }
-    onQueryChanged: { list.currentIndex = 0; list.positionViewAtBeginning(); }
+    onQueryChanged: { touched = false; Qt.callLater(toTop); }
     Timer { id: clearTimeout; interval: 3000; onTriggered: win.confirmClear = false }
 
     // Where the card goes: just below-right of the pointer, kept on screen, flipped up if needed.
@@ -192,8 +198,9 @@ PanelWindow {
                         if (!win.confirmClear) { win.confirmClear = true; clearTimeout.restart(); return; }
                         win.confirmClear = false;
                         search.text = "";
+                        settling.restart();
+                        win.touched = false;
                         Clipboard.clear();
-                        list.currentIndex = 0;
                     }
                 }
                 Tooltip { text: "Pinned items stay"; show: clearMouse.containsMouse && !win.confirmClear }
@@ -260,7 +267,7 @@ PanelWindow {
                     else if (e.key === Qt.Key_Home && !search.text) win.select(0);
                     else if (e.key === Qt.Key_End && !search.text) win.select(n - 1);
                     else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) win.paste(list.currentIndex);
-                    else if (e.key === Qt.Key_Delete && !search.text) { const it = win.items[list.currentIndex]; if (it) Clipboard.remove(it); }
+                    else if (e.key === Qt.Key_Delete && !search.text) { const it = win.items[list.currentIndex]; if (it) win.remove(it); }
                     else if (e.key === Qt.Key_Menu) { const d = list.currentItem; if (d) win.openMenu(list.currentIndex, d.moreButton); }
                     else return;
                     e.accepted = true;
@@ -292,17 +299,23 @@ PanelWindow {
             spacing: 8
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: win.items
+            // Compares entries, so deleting or pinning one leaves the rest where they are.
+            model: ScriptModel { values: win.items; objectProp: "uid" }
             currentIndex: 0
             highlightFollowsCurrentItem: false
-            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-            // Smooth wheel scrolling.
-            flickDeceleration: 4000
-            maximumFlickVelocity: 3500
+            onContentYChanged: win.menuOpen = false
+            onMovementStarted: win.touched = true
+            SmoothWheel { view: list; onWheel: win.touched = true }
 
-            add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.anim.fast } }
-            remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.anim.fast } }
-            displaced: Transition { NumberAnimation { property: "y"; duration: Theme.anim.med; easing.type: Easing.OutCubic } }
+            // Only a deletion moves the rows; searching and opening show the result at once.
+            remove: Transition { enabled: settling.running; NumberAnimation { property: "opacity"; to: 0; duration: Theme.anim.fast } }
+            displaced: Transition {
+                enabled: settling.running
+                ParallelAnimation {
+                    NumberAnimation { property: "y"; duration: Theme.anim.med; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "opacity"; to: 1; duration: Theme.anim.fast }
+                }
+            }
 
             // Thin bar that widens under the pointer; drag it or click the track to jump.
             ScrollBar.vertical: ScrollBar {
@@ -361,7 +374,6 @@ PanelWindow {
                         else win.paste(entry.index);
                     }
                 }
-                Tooltip { text: "Click to paste · right-click for more"; show: entryMouse.containsMouse && !win.menuOpen }
 
                 Column {
                     id: body

@@ -21,6 +21,7 @@ Item {
     readonly property var buttons: (n?.actions ?? []).filter(a => a.identifier !== "default" && a.text)
     readonly property int timeout: critical ? 0 : (n && n.expireTimeout > 0 ? Math.max(3000, n.expireTimeout) : 6500)
     readonly property bool hovered: hover.hovered || reply.activeFocus
+    readonly property bool replying: reply.focus
     readonly property string kind: Notifs.kindOf(n)
     readonly property string app: n?.appName || "this app"
     readonly property bool silenced: n !== null && Notifs.isSilencedApp(n.appName)
@@ -33,12 +34,6 @@ Item {
 
     implicitHeight: card.height
     height: implicitHeight
-
-    function appIcon() {
-        const i = n?.appIcon || n?.desktopEntry || "";
-        if (!i) return Quickshell.iconPath("dialog-information");
-        return i.startsWith("/") ? "file://" + i : i.startsWith("file:") || i.startsWith("image:") ? i : Quickshell.iconPath(i, "dialog-information");
-    }
 
     // ---- life: countdown, paused on hover, restarted when the app updates it ----
     property real remaining: 1
@@ -135,13 +130,30 @@ Item {
             Item {
                 width: parent.width
                 height: 18
-                Image {
+                Item {
                     id: appIco
                     width: 16
                     height: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    sourceSize: Qt.size(32, 32)
-                    source: root.n ? root.appIcon() : Quickshell.iconPath("input-gaming", "dialog-information")
+                    Image {
+                        id: appImage
+                        anchors.fill: parent
+                        sourceSize: Qt.size(32, 32)
+                        source: root.n ? Notifs.iconFor(root.n) : Quickshell.iconPath("input-gaming", "dialog-information")
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: appImage.status !== Image.Ready
+                        radius: 5
+                        color: Theme.color.accentSoft
+                        StyledText {
+                            anchors.centerIn: parent
+                            text: (root.n?.appName || "N").charAt(0).toUpperCase()
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: Theme.color.accent
+                        }
+                    }
                 }
                 StyledText {
                     anchors.left: appIco.right
@@ -195,6 +207,7 @@ Item {
                     icon: "close"
                     iconSize: 12
                     color: Theme.color.textDim
+                    tooltip: "Dismiss"
                     opacity: root.hovered ? 1 : 0
                     Behavior on opacity { HoverAnim { entering: root.hovered } }
                     onClicked: { if (root.n) root.n.dismiss(); else root.expired(); }
@@ -288,7 +301,9 @@ Item {
                         if (!text.trim() || !root.n) return;
                         root.n.sendInlineReply(text);
                         text = "";
+                        focus = false;
                     }
+                    Keys.onEscapePressed: { text = ""; focus = false; }
                     StyledText {
                         visible: !reply.text
                         anchors.verticalCenter: parent.verticalCenter
@@ -302,8 +317,9 @@ Item {
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     size: 26
-                    icon: "open"
+                    icon: "send"
                     iconSize: 14
+                    tooltip: "Send"
                     color: reply.text ? Theme.color.accent : Theme.color.textFaint
                     onClicked: reply.send()
                 }

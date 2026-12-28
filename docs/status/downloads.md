@@ -8,3 +8,6 @@
 - Shell: `services/Downloads.qml` mirrors `ctl.py watch`; `bar/DownloadIsland.qml` shows progress, `popouts/DownloadsPopout.qml` the list. The popout updates rows in place through a ListModel; rebuilding them on every tick made it flicker.
 - `install.sh` (2026-12-21): writes the native messaging manifest and the service with this checkout's path and prints the remaining steps for each Zen profile. Tested with a throw-away home; starts nothing itself.
 - Limits: only Zen has been set up; the unsigned extension needs `xpinstall.signatures.required = false`; if the daemon isn't running the browser's own download has already been cancelled.
+
+## UX polish pass (2026-12-28)
+- The card opened by hover no longer takes the keyboard; a click on the island pins it (`Ui.downloadsPinned`).

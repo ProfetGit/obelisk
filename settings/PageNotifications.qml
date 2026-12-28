@@ -12,18 +12,22 @@ ColumnLayout {
         .concat(Config.settings.silencedApps.map(a => ({ key: "silencedApps", value: a, what: "Pop-ups, no sound", label: a })))
         .concat(Config.settings.silencedKinds.map(k => ({ key: "silencedKinds", value: k, what: "Pop-ups, no sound", label: Notifs.kindLabel(k) })))
 
+    // "Until tomorrow" always ends at 8:00 sharp.
+    readonly property bool untilMorning: Sys.dndUntil > 0 && Qt.formatTime(new Date(Sys.dndUntil), "HH:mm:ss.zzz") === "08:00:00.000"
+
     Group {
         title: "Notifications"
         SettingRow {
             title: "Do not disturb"
-            sub: Sys.dnd ? (Sys.dndUntil ? "On until " + Qt.formatTime(new Date(Sys.dndUntil), "HH:mm") : "On — pop-ups and sounds are held back; urgent ones still show")
+            sub: Sys.dnd ? (Sys.dndUntil ? "On until " + Sys.clockTime(new Date(Sys.dndUntil)) : "On. Pop-ups and sounds are held back; urgent ones still show")
                          : "Off"
             below: true
             Row {
                 spacing: 6
                 Chip { label: "Off"; on: !Sys.dnd; onClicked: { Sys.setDnd(false, 0); SettingsUi.saved(); } }
                 Chip { label: "1 hour"; on: Sys.dnd && Sys.dndUntil > 0 && Sys.dndUntil - Date.now() <= 3600000 && Sys.dndUntil - Date.now() > 0; onClicked: { Sys.setDnd(true, 60); SettingsUi.saved(); } }
-                Chip { label: "Until tomorrow"; on: Sys.dnd && Sys.dndUntil > Date.now() + 3600000; onClicked: { Sys.setDnd(true, -1); SettingsUi.saved(); } }
+                Chip { label: "3 hours"; on: Sys.dnd && Sys.dndUntil > Date.now() + 3600000 && !untilMorning; onClicked: { Sys.setDnd(true, 180); SettingsUi.saved(); } }
+                Chip { label: "Until tomorrow"; on: Sys.dnd && Sys.dndUntil > Date.now() + 3600000 && untilMorning; onClicked: { Sys.setDnd(true, -1); SettingsUi.saved(); } }
                 Chip { label: "Until I turn it off"; on: Sys.dnd && !Sys.dndUntil; onClicked: { Sys.setDnd(true, 0); SettingsUi.saved(); } }
             }
         }
@@ -52,7 +56,7 @@ ColumnLayout {
 
     Group {
         title: "Quieted apps"
-        note: "Quiet an app from the “…” on one of its notifications."
+        note: "Quiet an app by right-clicking one of its pop-ups, or with the bell and speaker on its card in the control center."
         SettingRow {
             visible: quiet.length === 0
             title: "No quieted apps"

@@ -160,7 +160,14 @@ Singleton {
     function retryLast() { if (!busy) send(Object.assign({ type: "retry" }, brain(), { length: Config.settings.aiLength, about: Config.settings.aiAbout, full: Config.settings.aiFullAccess, memory: Config.settings.aiMemory })); }
     function answer(id, ok, always) { send({ type: "answer", id: id, ok: ok, always: always === true }); drop(id); step = ok ? "Working" : "Thinking"; }
     function drop(id) { for (let i = questions.count - 1; i >= 0; i--) if (questions.get(i).qid === id) questions.remove(i); }
-    function stop() { send({ type: "stop" }); }
+    property bool halted: false
+    function stop() { halted = busy; send({ type: "stop" }); }
+    onBusyChanged: {
+        if (busy) { halted = false; return; }
+        // Stopped before a word came: say so, or the message just hangs there.
+        if (halted && messages.count && messages.get(messages.count - 1).role === "user") note = "Stopped.";
+        halted = false;
+    }
     function reset() { send({ type: "new" }); files = []; selection = ""; note = ""; view = "chat"; opened(); }
     function openChat(id) { send({ type: "open", id: id }); view = "chat"; opened(); }
     function remove(id) { send({ type: "delete", id: id }); }

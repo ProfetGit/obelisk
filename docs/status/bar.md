@@ -61,3 +61,6 @@
 
 ## Top bar editor (2026-12-02)
 Settings → Top bar (`settings/PageTopBar.qml`): map of the bar (drag pieces between Left/Middle/Right, or Move buttons), add/remove pieces, switches per piece, hide single tray icons, "My buttons" piece (`bar/QuickIsland.qml`: apps + quick actions). Model and actions in `services/BarLayout.qml`; settings `barLayout` (empty = standard) + `bar*` keys; `bar/Bar.qml` builds the zones from it. Right-click an empty spot on an island, or launcher "Customize the top bar", opens it. Each piece at most once; other screens only show music + clock. Backup: `../backups/obelisk-before-topbar-editor/`. Verified in hidden KWin via temporary IPC; drag and clicks with a real mouse untested.
+
+## UX polish pass (2026-12-28)
+- Tooltips, hover and pointer shapes made the same on every island. The music and download cards that open by hover leave the keyboard with your window; a click pins them.

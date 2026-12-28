@@ -27,13 +27,6 @@ Rectangle {
 
     HoverHandler { id: groupHover }
 
-    function iconFor(n) {
-        const i = n?.appIcon || n?.desktopEntry || "";
-        if (i.startsWith("/")) return "file://" + i;
-        if (i.startsWith("file:") || i.startsWith("image:")) return i;
-        return i ? Quickshell.iconPath(i, true) : Quickshell.iconPath(group.app.toLowerCase(), true);
-    }
-
     Column {
         id: column
         x: 4
@@ -53,7 +46,7 @@ Rectangle {
                     id: appImage
                     anchors.fill: parent
                     sourceSize: Qt.size(32, 32)
-                    source: group.iconFor(group.items[0])
+                    source: Notifs.iconFor(group.items[0])
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -209,6 +202,7 @@ Rectangle {
                             icon: "close"
                             iconSize: 11
                             color: Theme.color.textDim
+                            tooltip: "Dismiss"
                             opacity: entryHover.hovered ? 1 : 0
                             Behavior on opacity { HoverAnim { entering: entryHover.hovered } }
                             onClicked: entry.modelData.dismiss()

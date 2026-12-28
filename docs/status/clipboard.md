@@ -24,3 +24,8 @@
 - Cause: Spectacle copies and quits at once; `clip-store` asked `wl-paste --list-types`/`--type` afterwards and found the clipboard empty ("Nothing is copied"). With Klipper gone nothing held the data either, so the screenshot couldn't even be pasted.
 - Fix: second watcher `wl-paste --type image/png --watch clip-store png` gets the PNG bytes on stdin straight from the copy (skips copies that also offer text: the text watcher has those). The main watcher leaves PNGs to it. On `CLIPBOARD_STATE=nil` (copying app quit) the main watcher waits 0.6 s and, if still empty, puts the newest cliphist entry back with `wl-copy` (Klipper's old behaviour).
 - Verified: `spectacle -b -n -a -c` → entry in cliphist and clipboard still offers image/png after Spectacle exits; text copies still stored. Test entries deleted from cliphist.
+
+## UX polish pass (2026-12-28)
+- `tools/clip`: deleting the newest entry or "Clear all" also empties the clipboard, and `~/.cache/obelisk/clip-forgot` keeps the watcher from restoring it. Skipped when a password manager's copy is on it or the newest entry is pinned.
+- `tools/clip-store`: reads give up after 10 s (text) / 20 s (pictures); before, an app that never answered left a stuck helper behind. The picture limit is untimed.
+- The list keeps its place and selection when you delete or pin (ScriptModel, `objectProp: "uid"`).

@@ -93,6 +93,8 @@ Singleton {
         if (root.justFinishedId === id) root.justFinishedId = "";
     }
 
+    function clearHistory() { for (const id of history.map(d => d.id)) remove(id); }
+
     function openFile(d) { Quickshell.execDetached(["xdg-open", d.path]); }
     function openFolder(d) { Quickshell.execDetached(["xdg-open", d.path.slice(0, d.path.lastIndexOf("/")) || "/"]); }
     function copyLink(d) { Quickshell.execDetached(["wl-copy", "--", d.url]); }
@@ -112,6 +114,18 @@ Singleton {
     // a brief double-counted race during a boost) shouldn't read as having
     // downloaded more than the file's actual size.
     function receivedLabel(d) { return sizeLabel(d.total_bytes > 0 ? Math.min(d.received_bytes, d.total_bytes) : d.received_bytes); }
+    // "129 MB / 286 MB", or just what has arrived when the site gave no size.
+    function amountLabel(d) { return receivedLabel(d) + (d.total_bytes > 0 ? " / " + sizeLabel(d.total_bytes) : ""); }
+    function facts(parts) { return parts.filter(p => p !== "").join("  ·  "); }
+    function errorLabel(e) {
+        if (!e) return "Failed";
+        if (/\b(404|410)\b/.test(e)) return "The site no longer has this file";
+        if (/\b(401|403)\b/.test(e)) return "The site refused it. Start it again from the web page";
+        if (/\b5\d\d\b/.test(e)) return "The site has a problem right now. Try again later";
+        if (/no space left/i.test(e)) return "The disk is full";
+        if (/timed? ?out|unreachable|refused|reset|name resolution|name or service/i.test(e)) return "Lost the connection to the site";
+        return e;
+    }
     function progress(d) { return d.total_bytes > 0 ? Math.min(1, d.received_bytes / d.total_bytes) : 0; }
 
     // Short tag for a little file-type badge: "ZIP", "MP4", up to 4 chars, or

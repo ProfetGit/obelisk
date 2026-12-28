@@ -14,6 +14,7 @@ Rectangle {
     property int arming: -1
     onShownChanged: arming = -1
     onEntriesChanged: arming = -1
+    Timer { running: root.arming >= 0; interval: 2500; onTriggered: root.arming = -1 }
 
     // Wide enough for the longest entry (icon + text + padding), within limits.
     FontMetrics { id: fm; font.family: Theme.font.family; font.pixelSize: Theme.font.md }
@@ -86,6 +87,7 @@ Rectangle {
                     width: parent.width - 24
 
                     Item {
+                        id: glyph
                         visible: entry.modelData.icon !== undefined || entry.modelData.active !== undefined
                         anchors.verticalCenter: parent.verticalCenter
                         width: 16
@@ -110,11 +112,11 @@ Rectangle {
                         }
                     }
                     StyledText {
-                        width: Math.min(implicitWidth, row.width - 12)
+                        width: Math.min(implicitWidth, row.width - (glyph.visible ? glyph.width + row.spacing : 0))
                         text: entry.armed ? entry.modelData.confirm : (entry.modelData.text ?? "")
                         elide: Text.ElideRight
                         color: entry.modelData.danger ? Theme.color.danger
-                             : entry.modelData.active !== undefined ? Theme.color.text : Theme.color.textDim
+                             : entry.modelData.active !== undefined || area.containsMouse ? Theme.color.text : Theme.color.textDim
                     }
                 }
 

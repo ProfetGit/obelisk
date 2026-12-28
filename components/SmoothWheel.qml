@@ -11,10 +11,11 @@ WheelHandler {
     property NumberAnimation glide: NumberAnimation { target: root.view; property: "contentY"; duration: 180; easing.type: Easing.OutCubic }
     onWheel: w => {
         if (!view) return;
-        const max = Math.max(0, view.contentHeight - view.height);
+        // A list that lost or gained rows at its start no longer begins at 0.
+        const min = view.originY, max = min + Math.max(0, view.contentHeight - view.height);
         const base = glide.running ? glide.to : view.contentY;
         const pixels = w.pixelDelta.y !== 0;
-        const to = Math.max(0, Math.min(max, base - (pixels ? w.pixelDelta.y : w.angleDelta.y * step)));
+        const to = Math.max(min, Math.min(max, base - (pixels ? w.pixelDelta.y : w.angleDelta.y * step)));
         if (pixels) { glide.stop(); view.contentY = to; }
         else { glide.to = to; glide.restart(); }
     }

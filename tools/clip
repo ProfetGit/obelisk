@@ -24,6 +24,7 @@ PINS = Path.home() / ".local" / "share" / "obelisk" / "clip-pinned"
 INDEX = PINS / "index.json"
 MAX_ITEMS = "500"
 TEXT_CHARS = 1500
+FORGOT = Path.home() / ".cache" / "obelisk" / "clip-forgot"
 BINARY = re.compile(r"^\[\[ binary data (?P<size>.+?) (?P<ext>\w+) (?P<w>\d+)x(?P<h>\d+) \]\]$")
 
 
@@ -200,14 +201,37 @@ def cmd_unpin(uid):
     save_pins([p for p in pins if p["uid"] != uid])
 
 
+def newest():
+    return next((uid_of(preview) for _, preview in history()), None)
+
+
+def empty_clipboard():
+    """The newest entry is what's on the clipboard, and the recorder reads that again every
+    few minutes: forgetting the entry has to empty the clipboard too, or it comes back."""
+    try:
+        r = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=5)
+        # A password copied since then isn't in the history and stays.
+        if r.returncode or "x-kde-passwordManagerHint" in r.stdout:
+            return
+        FORGOT.parent.mkdir(parents=True, exist_ok=True)
+        FORGOT.touch()
+        subprocess.run(["wl-copy", "--clear"], timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def cmd_delete(uid):
     cmd_unpin(uid)
     cid, preview = find(uid)
     if cid:
+        if uid == newest():
+            empty_clipboard()
         cliphist("delete", data=f"{cid}\t{preview}\n".encode())
 
 
 def cmd_clear():
+    if newest() not in {p["uid"] for p in load_pins()}:
+        empty_clipboard()
     cliphist("wipe")
     for f in CACHE.glob("*"):
         f.unlink(missing_ok=True)

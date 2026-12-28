@@ -74,3 +74,8 @@ Verified: service tests with fake claude + real ollama + whisper on a sample wav
 - Only a click runs anything; there is no IPC call for it. No button while the block is still arriving, with `<something>` to fill in, or with invisible characters. Blocks without a language only get it when every line looks like a command. `$ ` examples run only the `$ ` lines.
 - The brain is told to give commands in their own bash block and to say "press Run".
 - Verified: the button's click signal in a hidden KWin (Alacritty opens, takes the keyboard, right output), Ctrl+C, error codes, typed input and fish in a pty, detection cases in node. Untested: a mouse click in the live panel, terminals other than Alacritty, whether the brain follows the new instruction.
+
+## UX polish pass (2026-12-28)
+- Pinned: `popouts/AiReserve.qml`, an empty window on the Bottom layer, reserves the strip. The panel itself never does: on its own Overlay layer the strip was taken before the bar's and squeezed the bar. Pinned and not in use the panel is on the Top layer: the bar's cards open over it (they map when they open, so they stack above).
+- X on a pinned panel unpins and closes. Unpinning keeps it open. Esc on Memory, Activity, Settings and Connections goes back to the chat.
+- Stop before any answer leaves a "Stopped." note. Copying a code block shows a check mark. The arrow beside the suggestion can be clicked.

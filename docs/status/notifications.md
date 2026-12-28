@@ -20,3 +20,7 @@
 
 ## Notification repeats fixed (2026-12-02)
 Cause: `keepOnReload` re-delivers kept notifications on every hot reload (`n.lastGeneration`) and `services/Notifs.qml` popped, chimed and re-timed them. Now restored quietly; times/unread survive reloads (`PersistentProperties`). Identical resend (app, title, text, image) replaces the old copy, silent within 15 s; transient ones aren't kept; history capped at 100. Reproduced on the old code and verified fixed in hidden KWin by touching a file to reload.
+
+## UX polish pass (2026-12-28)
+- Pop-ups are only mapped while there is a card, never take the keyboard except for a quick reply, and give it back after. They sit beside the assistant instead of over its text box.
+- Quick reply checked with `notify-send -A "inline-reply=Reply"`: typing, Enter, focus back, also with a second card showing.

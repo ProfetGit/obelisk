@@ -47,11 +47,15 @@ Island {
     HoverHandler { id: hover }
 
     overlay: [
-        MouseArea {
-            anchors.fill: parent
-            visible: !root.idle
+        // Handlers, not a MouseArea: one laid over the title would force the arrow pointer.
+        TapHandler {
+            enabled: !root.idle
             acceptedButtons: Qt.MiddleButton
-            onClicked: Media.toggle()
+            onTapped: Media.toggle()
+        },
+        WheelHandler {
+            enabled: !root.idle
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: w => {
                 if (w.angleDelta.y === 0) return;
                 Media.setVolume(Media.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05));

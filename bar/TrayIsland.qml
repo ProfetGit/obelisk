@@ -54,7 +54,8 @@ Island {
 
             Tooltip {
                 text: slot.modelData.tooltipTitle || slot.modelData.title || slot.modelData.id
-                show: mouse.containsMouse && !mouse.pressed
+                show: mouse.containsMouse
+                pressed: mouse.pressed
             }
 
             QsMenuAnchor {
